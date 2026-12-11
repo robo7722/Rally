@@ -677,7 +677,7 @@ body.pad #touch{display:none!important}
 
 <div id="loading"><div class="logo"><span class="a" style="font-size:60px">RALLY</span><span class="b" style="font-size:36px">RACING</span></div><div id="loadBar"><i></i></div><div id="loadTxt">Lade …</div></div>
 <div id="rotate"><div style="font-size:60px">⟳</div>Bitte das Handy quer halten</div>
-<div class="ver" id="ver">Rally Racing v14.22</div>
+<div class="ver" id="ver">Rally Racing v14.23</div>
 
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
 <script type="module">
@@ -1553,6 +1553,7 @@ const TEX = (() => {
 })();
 
 /* ======================= Etappe: 3D-Welt (je Land) ======================= */
+const WIND = { value: 0 };   // Zeit für das Wiegen von Gras und Farn (läuft in render() weiter, bleibt klein)
 const World = (() => {
   const lerpA = Track.lerpA;
   // Eingebackenes Licht: aLit.x = Sonnensicht (nur direktes Licht), aLit.y = Umgebungsverdeckung (nur indirektes Licht)
@@ -1564,7 +1565,7 @@ const World = (() => {
       .replace('#include <lights_fragment_end>', '#if defined( RE_IndirectDiffuse )\nirradiance *= ' + aoExpr + ';\n#endif\n#include <lights_fragment_end>');
   }
   // Boden-Material: Detailrauschen + eingebackenes Licht
-  function groundMat(mat, detailTex, scale, amt) {
+  function groundMat(mat, detailTex, scale, amt, spark) {
     mat.onBeforeCompile = sh => {
       sh.uniforms.tDetail = { value: detailTex }; sh.uniforms.uDS = { value: scale }; sh.uniforms.uDA = { value: amt };
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP; attribute vec2 aLit; varying vec2 vLit;')
@@ -1572,12 +1573,35 @@ const World = (() => {
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D tDetail; uniform float uDS; uniform float uDA; varying vec3 vWP; varying vec2 vLit;')
         .replace('#include <map_fragment>', `#include <map_fragment>
           { float dt = texture2D(tDetail, vWP.xz * uDS).g + texture2D(tDetail, vWP.xz * uDS * 3.7).g * 0.5;
-            diffuseColor.rgb *= mix(1.0, dt * 1.3 + 0.2, uDA); }`);
+            diffuseColor.rgb *= mix(1.0, dt * 1.3 + 0.2, uDA); }` + (spark ? `
+          #if NUM_DIR_LIGHTS > 0
+          { // Schnee glitzert in der Sonne: einzelne Kristalle blitzen je nach Blickwinkel auf (nur nah an der Kamera, nur auf hellem Schnee, nicht im Schatten)
+            vec2 sg = vWP.xz * 26.0, sc = mod(floor(sg), 2048.0); vec3 s3 = fract(sc.xyx * 0.1031); s3 += dot(s3, s3.yzx + 33.33); float sh1 = fract((s3.x + s3.y) * s3.z);   // Zufallswert je Kristall, ohne sin(): das liefert bei großen Koordinaten je nach Grafikchip Unsinn
+            if (sh1 > 0.975) { vec3 sv = cameraPosition - vWP; float sd = length(sv); sv /= sd;
+              float tw = fract(sh1 * 91.7 + dot(sv, vec3(3.1, 5.7, 4.3)) * 5.0);
+              float sp = smoothstep(0.72, 1.0, tw) * smoothstep(0.45, 0.1, length(fract(sg) - 0.5)) * smoothstep(16.0, 5.0, sd) * smoothstep(0.5, 0.78, dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)));
+              totalEmissiveRadiance += directionalLights[0].color * (sp * vLit.x * 1.6); } }
+          #endif` : ''));
       patchLit(sh, 'vLit.x', 'vLit.y');
     };
+    if (spark) mat.customProgramCacheKey = () => 'groundSpark';
     return mat;
   }
   const addDetail = (mat, d, s, a) => groundMat(mat, d, s, a);
+  // Laub und Gras: leuchten beim Blick gegen die Sonne durch (trans), Baumkronen bekommen zusätzlich einen hellen Rand im Himmelslicht (rim),
+  // damit sie rund wirken und im Gegenlicht nicht zu schwarzen Flächen werden. Nur ein paar Rechenschritte je Bildpunkt, keine Textur.
+  function patchLeaf(sh, trans, rim) {
+    sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+      #if NUM_DIR_LIGHTS > 0
+      { vec3 vv = normalize(vViewPosition); float bk = max(dot(-vv, directionalLights[0].direction), 0.0); bk = bk * bk * bk;
+        float rm = 1.0 - abs(dot(normal, vv)); rm *= rm;
+        reflectedLight.directDiffuse += directionalLights[0].color * diffuseColor.rgb * (RECIPROCAL_PI * bk * ${trans.toFixed(2)}) * (${rim > 0 ? '0.3 + 0.7 * rm' : '1.0'});
+        #if NUM_HEMI_LIGHTS > 0
+        reflectedLight.indirectDiffuse += hemisphereLights[0].skyColor * diffuseColor.rgb * (RECIPROCAL_PI * rm * ${rim.toFixed(2)});
+        #endif
+      }
+      #endif`);
+  }
   // Unterholz blendet zwischen UND0 und UND1 Metern Entfernung weich ein
   const UND0 = 110, UND1 = 155;
 
@@ -1632,7 +1656,7 @@ const World = (() => {
     const oliveBarkM = VC(new THREE.MeshLambertMaterial({ map: TEX.bark('olive') }));
     const acBarkM = VC(new THREE.MeshLambertMaterial({ map: TEX.bark('acacia') }));
     // Laub lässt etwas Licht durch: auch im Gegenlicht nicht schwarz
-    const FOL = {}; const fol = (k, c = 0xffffff) => { if (FOL[k + c]) return FOL[k + c]; const t = TEX.foliage(k); return FOL[k + c] = VC(new THREE.MeshLambertMaterial({ map: t, color: c, emissive: opt.night ? 0x050505 : 0x3a3a3a, emissiveMap: t })); };
+    const FOL = {}; const fol = (k, c = 0xffffff) => { if (FOL[k + c]) return FOL[k + c]; const t = TEX.foliage(k); const m = VC(new THREE.MeshLambertMaterial({ map: t, color: c, emissive: opt.night ? 0x050505 : 0x3a3a3a, emissiveMap: t })); m.onBeforeCompile = sh => patchLeaf(sh, 1.6, 0.7); m.customProgramCacheKey = () => 'leaf1'; return FOL[k + c] = m; };
     const G = {};
     // weiche Beleuchtung: Normalen zeigen vom Kronenmittelpunkt nach außen (statt harter Facetten)
     const softN = (g, cy, sy = 0.7) => { const p = g.attributes.position, n = g.attributes.normal;
@@ -1811,7 +1835,7 @@ const World = (() => {
     for (const e of OUT) cols.push({ e });
     for (const c of cols) c.u = c.f !== undefined ? 0.5 + c.f * 3.6 / 19.2 : 0.5 + Math.sign(c.e) * (3.6 + Math.abs(c.e)) / 19.2;
     const NC = cols.length;
-    const roadMat = groundMat(new THREE.MeshStandardMaterial({ map: texRoad.map, normalMap: texRoad.nmap, roughnessMap: texRoad.rmap, normalScale: new THREE.Vector2(1.2, 1.2), polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), detail, 0.9, TH.surf === 'asphalt' ? 0.18 : snowy ? 0.12 : 0.35);
+    const roadMat = groundMat(new THREE.MeshStandardMaterial({ map: texRoad.map, normalMap: texRoad.nmap, roughnessMap: texRoad.rmap, normalScale: new THREE.Vector2(1.2, 1.2), polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), detail, 0.9, TH.surf === 'asphalt' ? 0.18 : snowy ? 0.12 : 0.35, snowy);
     const roadLit = new Float32Array(T.n * NC); W.roadCols = cols; W.roadLit = roadLit;
     const CH = 220;
     for (let a = 0; a < T.n - 1; a += CH) {
@@ -1851,7 +1875,7 @@ const World = (() => {
     progress(0.55, 'Gelände');
     const near = new Set(), NC2 = 80;
     for (let i = 0; i < T.n; i += 12) { const cx = Math.floor(T.x[i] / NC2), cz = Math.floor(T.z[i] / NC2); for (let a = -4; a <= 4; a++) for (let b = -4; b <= 4; b++) near.add((cx + a) + ',' + (cz + b)); }
-    const terrMat = groundMat(new THREE.MeshLambertMaterial({ map: texGround, vertexColors: true }), detail, 0.35, snowy ? 0.12 : 0.3);
+    const terrMat = groundMat(new THREE.MeshLambertMaterial({ map: texGround, vertexColors: true }), detail, 0.35, snowy ? 0.12 : 0.3, snowy);
     const CS = 160, SEG = 32, STEP = CS / SEG;
     const q = {};
     const terrN = Track.makeNoise(31);
@@ -1908,12 +1932,14 @@ const World = (() => {
     const cardGeo = (() => { const a = new THREE.PlaneGeometry(1, 1).translate(0, 0.5, 0), b = a.clone().rotateY(Math.PI / 2), c = a.clone().rotateY(Math.PI / 4); const g = merge([[a, 0], [b, 0], [c, 0]]); const n = g.attributes.normal; for (let i = 0; i < n.count; i++) n.setXYZ(i, 0, 1, 0); return g; })();   // Normalen nach oben: Gras wird wie der Boden beleuchtet (kein schwarzes Gegenlicht)
     // Gras/Büsche: beidseitig, aber Beleuchtung immer von oben (Rückseite nicht schwarz) + etwas Durchleuchtung
     const NFB = THREE.ShaderChunk.normal_fragment_begin.replace('normal *= faceDirection;', '');
-    const card = (tex) => { const m = new THREE.MeshLambertMaterial({ map: tex, alphaTest: 0.45, side: THREE.DoubleSide, emissive: opt.night ? 0x060606 : 0x444444, emissiveMap: tex }); m.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', NFB);
+    const card = (tex) => { const m = new THREE.MeshLambertMaterial({ map: tex, alphaTest: 0.45, side: THREE.DoubleSide, emissive: opt.night ? 0x060606 : 0x444444, emissiveMap: tex }); m.onBeforeCompile = sh => { sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', NFB); patchLeaf(sh, 1.2, 0);
       // Einblenden: jedes Büschel schrumpft zwischen UND0 und UND1 Metern Entfernung auf seinen Fußpunkt (kein Aufploppen ganzer Abschnitte)
       sh.vertexShader = sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
         #ifdef USE_INSTANCING
-        { vec3 ip = (modelMatrix * vec4(instanceMatrix[3].xyz, 1.0)).xyz; transformed *= 1.0 - smoothstep(${UND0.toFixed(1)}, ${UND1.toFixed(1)}, distance(ip.xz, cameraPosition.xz)); }
-        #endif`); }; m.customProgramCacheKey = () => 'card2'; return m; };
+        { vec3 ip = (modelMatrix * vec4(instanceMatrix[3].xyz, 1.0)).xyz; transformed *= 1.0 - smoothstep(${UND0.toFixed(1)}, ${UND1.toFixed(1)}, distance(ip.xz, cameraPosition.xz));
+          // Wind: die Spitzen wiegen sich, der Fuß bleibt stehen; jedes Büschel hat nach seinem Standort einen eigenen Takt (Wellen laufen durchs Gras)
+          float ph = uWind + ip.x * 0.37 + ip.z * 0.29; transformed.xz += vec2(sin(ph), cos(ph * 0.8)) * (0.05 * position.y * position.y); }
+        #endif`).replace('#include <common>', '#include <common>\nuniform float uWind;'); sh.uniforms.uWind = WIND; }; m.customProgramCacheKey = () => 'card3'; return m; };
     const UND = {
       autumn: [[card(TEX.fern('autumn')), 1.6, 3.5, 22, 1.4, [1.0, 2.0]], [card(TEX.grass('green')), 0.4, 0.5, 3.2, 1.8, [0.5, 0.9]]],
       summer: [[card(TEX.fern('summer')), 1.6, 3.5, 22, 1.2, [0.9, 1.8]], [card(TEX.grass('green')), 0.4, 0.5, 3.2, 2.2, [0.5, 1.0]]],
@@ -2222,7 +2248,7 @@ const $ = s => document.querySelector(s);
 const $$ = s => document.querySelectorAll(s);
 const clamp = (x, a, b) => x < a ? a : x > b ? b : x;
 const lerp = (a, b, t) => a + (b - a) * t;
-const VERSION = 'v14.22';
+const VERSION = 'v14.23';
 const isTouch = matchMedia('(pointer:coarse)').matches || 'ontouchstart' in window;
 if (isTouch) document.body.classList.add('istouch');
 
@@ -2299,6 +2325,57 @@ const NightSkyMat = () => new THREE.ShaderMaterial({ side: THREE.BackSide, depth
     }` });
 const nightSky = new THREE.Mesh(new THREE.SphereGeometry(950, 48, 24), NightSkyMat()), nightSky2 = new THREE.Mesh(new THREE.SphereGeometry(950, 32, 16), NightSkyMat());
 nightSky.visible = nightSky2.visible = false; skyScene.add(nightSky); envScene.add(nightSky2);
+// Wolken: werden wie der Himmel nur einmal pro Etappe gezeichnet (in Himmels- und Spiegelbild gebacken) und kosten im Rennen nichts.
+// Je Lichtstimmung: [Bedeckung 0..1, Schleierwolken 0..1, Dunkelheit der Wolkenunterseiten 0..1, Himmelsblau 0..1 (dunkelt den Himmel nach oben hin ab)]
+const CLOUDS = { dawn: [0.34, 0.6, 0.6, 0.6], morning: [0.3, 0.35, 0.45, 0.7], noon: [0.34, 0.15, 0.5, 0.75], afternoon: [0.38, 0.3, 0.55, 0.7], evening: [0.34, 0.6, 0.65, 0.6], fog: [0.42, 0.35, 0.15, 0.0], overcast: [0.92, 0.0, 0.75, 0.3], winter: [0.26, 0.6, 0.5, 0.6], snowfall: [1.0, 0.0, 0.45, 0.0], savanna: [0.28, 0.4, 0.5, 0.6], hot: [0.14, 0.2, 0.4, 0.55], night: [0.34, 0.25, 0.8, 0.0], dusk: [0.38, 0.65, 0.75, 0.65] };
+// Je Land: wie viele Haufenwolken (Griechenland im Sommer fast klar, Finnland mit typischem Sommerhimmel); geschlossene Decken (Nebel, Schneefall, bewölkt) bleiben geschlossen
+const CLOUD_LAND = { monte: 1.0, sweden: 0.9, kenya: 0.85, greece: 0.4, ce: 1.1, finland: 1.2 };
+// Himmelsblau: multipliziert den (sehr hellen) Himmel nach oben hin mit einem Blauton, der Horizont bleibt, wie er ist (passt weiter zum Nebel)
+const skyTintMat = new THREE.ShaderMaterial({ side: THREE.BackSide, transparent: true, depthWrite: false, depthTest: false, blending: THREE.CustomBlending, blendSrc: THREE.DstColorFactor, blendDst: THREE.ZeroFactor,
+  uniforms: { uSun: { value: new THREE.Vector3(0, 1, 0) }, uTint: { value: new THREE.Color(1, 1, 1) } },   // uTint: Faktor im Zenit (1,1,1 = aus)
+  vertexShader: 'varying vec3 vD; void main(){ vD = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+  fragmentShader: `uniform vec3 uSun, uTint; varying vec3 vD;
+    void main(){
+      vec3 d = normalize(vD); float t = smoothstep(0.0, 0.32, d.y);
+      t *= 1.0 - 0.65 * pow(max(dot(d, normalize(uSun)), 0.0), 3.0);   // rund um die Sonne bleibt der Himmel hell
+      gl_FragColor = vec4(mix(vec3(1.0), uTint, t), 1.0);
+    }` });
+const cloudMat = new THREE.ShaderMaterial({ side: THREE.BackSide, transparent: true, depthWrite: false, depthTest: false,
+  uniforms: { uSun: { value: new THREE.Vector3(0, 1, 0) }, uLit: { value: new THREE.Color(1, 1, 1) }, uShade: { value: new THREE.Color(0.5, 0.55, 0.62) }, uHaze: { value: new THREE.Color(0.7, 0.75, 0.8) },
+    uCover: { value: 0.4 },    // 0..1 Anteil des Himmels unter Haufenwolken
+    uCirrus: { value: 0.3 },   // 0..1 Stärke der hohen Schleierwolken
+    uDark: { value: 0.5 },     // 0..1 wie dunkel dicke Wolken auf der sonnenabgewandten Seite werden
+    uSeed: { value: 0 } },     // verschiebt das Muster, damit jede Etappe ihren eigenen Himmel hat
+  vertexShader: 'varying vec3 vD; void main(){ vD = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+  fragmentShader: `uniform vec3 uSun, uLit, uShade, uHaze; uniform float uCover, uCirrus, uDark, uSeed; varying vec3 vD;
+    float h2(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+    float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h2(i), h2(i + vec2(1.0, 0.0)), f.x), mix(h2(i + vec2(0.0, 1.0)), h2(i + vec2(1.0, 1.0)), f.x), f.y); }
+    float fbm(vec2 p){ float s = 0.0, a = 0.5; for (int i = 0; i < 6; i++) { s += a * vn(p); p = mat2(1.6, 1.2, -1.2, 1.6) * p + 17.0; a *= 0.5; } return s; }
+    float puff(vec2 p){ p += 0.45 * vec2(fbm(p * 1.3 + 3.1), fbm(p * 1.3 + 9.7)) - 0.22; return fbm(p); }   // verwirbelt: bauschige statt gleichmäßiger Ränder
+    void main(){
+      vec3 d = normalize(vD); if (d.y < 0.004) discard;
+      vec2 uv = d.xz / (d.y + 0.18) * 1.3 + uSeed;   // Wolkendecke als Ebene über dem Betrachter, zum Horizont hin gestaucht
+      float mu = max(dot(d, normalize(uSun)), 0.0);
+      // Haufenwolken
+      float n = puff(uv), th = mix(0.76, 0.1, uCover);
+      float a = smoothstep(th, th + 0.2, n), thick = smoothstep(th, th + 0.42, n);
+      vec2 ts = normalize(uSun.xz / (max(uSun.y, 0.0) + 0.18) * 1.3 + uSeed - uv + 1e-4);   // Richtung zur Sonne in der Wolkenebene
+      float lit = clamp(0.5 + (n - puff(uv + ts * 0.2)) * 5.0, 0.0, 1.0);   // der Sonne zugewandte Flanken sind hell
+      vec3 col = mix(uShade, uLit, lit * (1.0 - thick * uDark * 0.6));
+      col = mix(col, uShade * (1.0 - 0.45 * uDark), thick * uDark * (1.0 - lit));
+      col += uLit * pow(mu, 10.0) * (1.0 - thick) * 0.7;   // heller Saum bei Wolken nahe der Sonne
+      a *= mix(1.0, smoothstep(0.999, 0.955, mu), 1.0 - 0.75 * uCover * uCover);   // rund um die Sonne reißt die Decke auf (sie bleibt sichtbar)
+      // hohe Schleierwolken
+      float c = fbm(mat2(0.8, 0.6, -0.6, 0.8) * uv * vec2(0.3, 1.5) + 31.0 + uSeed);
+      float a2 = smoothstep(0.46, 0.8, c) * uCirrus * 0.7 * smoothstep(0.3, 0.7, fbm(uv * 0.35 + 5.0));
+      vec3 col2 = mix(uLit, vec3(1.0), 0.15) * (0.82 + 0.5 * pow(mu, 6.0));
+      col = mix(col2, col, a); float al = a + a2 * (1.0 - a);
+      // zum Horizont: im Dunst verschwinden
+      col = mix(uHaze, col, 0.35 + 0.65 * smoothstep(0.0, 0.17, d.y)); al *= smoothstep(0.006, 0.07, d.y);
+      gl_FragColor = vec4(col, al);
+    }` });
+{ const g = new THREE.SphereGeometry(300, 48, 24); for (const sc of [skyScene, envScene]) for (const [mat, ro] of [[skyTintMat, 4], [cloudMat, 5]]) { const m = new THREE.Mesh(g, mat); m.renderOrder = ro; m.frustumCulled = false; sc.add(m); } }
+const _skyBlue = new THREE.Color(0.4, 0.58, 0.93);
 const ENV_GROUND = { snow: 0xa8b0bc, savanna: 0x6a5032, dry: 0x6a6048, alpine: 0x4a4c48, forest: 0x2c3524, forestG: 0x2a3a22 };
 function applyLight(key) {
   const L = LIGHTS[key] || LIGHTS.afternoon;
@@ -2317,6 +2394,13 @@ function applyLight(key) {
   if (NIGHT && ['monte', 'kenya', 'greece'].includes(STG && STG.theme)) { const th = STG.theme, f = th === 'monte' ? 0.32 : th === 'kenya' ? 2.2 : 0.63; sun.intensity *= f; hemi.intensity *= th === 'kenya' ? 1.9 : f + 0.03; FOGC.multiplyScalar(th === 'monte' ? 0.3 : th === 'kenya' ? 0.8 : 0.5); scene.fog.color.copy(FOGC); scene.fog.density *= th === 'monte' ? 1.45 : 1.1; for (const ns of [nightSky, nightSky2]) ns.material.uniforms.uDark.value = 0.55; }
   else for (const ns of [nightSky, nightSky2]) ns.material.uniforms.uDark.value = 1;
   envGround.material.color.setHex(ENV_GROUND[TH.ground] || 0x2c3524); if (NIGHT) envGround.material.color.multiplyScalar(0.1);
+  { // Wolken passend zum Licht einfärben: tief stehende Sonne färbt sie, nachts leuchtet nur der Mond sie schwach an
+    const C = CLOUDS[key] || CLOUDS.afternoon, u = cloudMat.uniforms, low = clamp(1 - L.el / 24, 0, 1);
+    skyTintMat.uniforms.uSun.value.copy(sunDir); skyTintMat.uniforms.uTint.value.setRGB(1, 1, 1).lerp(_skyBlue, NIGHT ? 0 : C[3]);
+    u.uSun.value.copy(sunDir); u.uCover.value = C[0] >= 0.9 ? C[0] : Math.min(0.85, C[0] * (CLOUD_LAND[STG && STG.theme] ?? 1)); u.uCirrus.value = C[1]; u.uDark.value = C[2]; u.uSeed.value = ((STG ? STG.seed : 1) % 89) * 0.731;
+    if (NIGHT) { const dk = nightSky.material.uniforms.uDark.value; u.uLit.value.setRGB(0.05, 0.06, 0.09).multiplyScalar(dk); u.uShade.value.setRGB(0.007, 0.01, 0.019); u.uHaze.value.setRGB(0.04, 0.06, 0.1).multiplyScalar(dk); }
+    else { u.uLit.value.setRGB(1, 1, 1).lerp(sun.color, 0.3 + 0.6 * low).multiplyScalar(1.15 - 0.2 * low); u.uShade.value.setHex(L.hemiS).multiplyScalar(0.5 - 0.16 * low).lerp(FOGC, 0.15).lerp(u.uLit.value, (1 - C[2]) * 0.6); u.uHaze.value.setHex(L.fog); }
+  }
   cubeCam.update(renderer, skyScene);
   const old = envMap; envMap = pmrem.fromScene(envScene, 0.02).texture; if (old) old.dispose();
   if (carObj) carObj.root.traverse(o => { if (o.material && o.material.envMap) o.material.envMap = envMap; });
@@ -2326,29 +2410,41 @@ function applyLight(key) {
 // ---------- Nachbearbeitung: Farbe, Vignette, Sonne, Tempo-Unschärfe, Speed-Linien ----------
 let composer = null, gradePass = null, RP = null, BLOOM = null;
 const GradeShader = {
-  uniforms: { tDiffuse: { value: null }, uVig: { value: 0.42 }, uSat: { value: 1.08 }, uSun: { value: new THREE.Vector2(-9, -9) }, uSunOn: { value: 0 }, uAspect: { value: 1 }, uCA: { value: 0.0012 }, uFlash: { value: 0 }, uTime: { value: 0 }, uBlur: { value: 0 }, uLines: { value: 0 }, uWarm: { value: new THREE.Vector3(1.03, 1.0, 0.95) }, tDirt: { value: null }, uDirt: { value: 0 }, uCon: { value: 1.1 }, uLift: { value: new THREE.Vector3(0, 0, 0) }, uDirtCol: { value: new THREE.Color(0.35, 0.26, 0.17) }, tRays: { value: null }, uRays: { value: 0 }, tSunVis: { value: null }, uSharp: { value: 0 }, uTexel: { value: new THREE.Vector2(1 / 1024, 1 / 1024) } },
+  uniforms: { tDiffuse: { value: null }, uVig: { value: 0.42 }, uSat: { value: 1.08 }, uSun: { value: new THREE.Vector2(-9, -9) }, uSunOn: { value: 0 }, uAspect: { value: 1 }, uCA: { value: 0.0012 }, uFlash: { value: 0 }, uTime: { value: 0 }, uBlur: { value: 0 }, uLines: { value: 0 }, uWarm: { value: new THREE.Vector3(1.03, 1.0, 0.95) }, tDirt: { value: null }, uDirt: { value: 0 }, uCon: { value: 1.1 }, uLift: { value: new THREE.Vector3(0, 0, 0) }, uDirtCol: { value: new THREE.Color(0.35, 0.26, 0.17) }, tRays: { value: null }, uRays: { value: 0 }, tSunVis: { value: null }, uSharp: { value: 0 }, uTexel: { value: new THREE.Vector2(1 / 1024, 1 / 1024) }, uAA: { value: 1 } },   // uAA: Kantenglättung 0 = aus, 1 = an
   vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
-  fragmentShader: `uniform sampler2D tDiffuse; uniform sampler2D tDirt; uniform float uVig, uSat, uSunOn, uAspect, uCA, uFlash, uTime, uBlur, uLines, uDirt, uCon; uniform vec2 uSun; uniform vec3 uWarm, uLift; uniform vec3 uDirtCol; uniform sampler2D tRays, tSunVis; uniform float uRays, uSharp; uniform vec2 uTexel; varying vec2 vUv;
+  fragmentShader: `uniform sampler2D tDiffuse; uniform sampler2D tDirt; uniform float uVig, uSat, uSunOn, uAspect, uCA, uFlash, uTime, uBlur, uLines, uDirt, uCon; uniform vec2 uSun; uniform vec3 uWarm, uLift; uniform vec3 uDirtCol; uniform sampler2D tRays, tSunVis; uniform float uRays, uSharp, uAA; uniform vec2 uTexel; varying vec2 vUv;
     float lum(vec3 c){ return dot(c, vec3(.299,.587,.114)); }
+    float pl(vec3 c){ float y = dot(min(c, vec3(8.0)), vec3(.299,.587,.114)); return sqrt(y / (1.0 + y)); }   // Helligkeit, wie das Auge sie sieht (das Bild ist hier noch HDR)
     float ghost(vec2 p, float r){ vec2 d = vUv - p; d.x *= uAspect; return smoothstep(r, r*0.6, length(d)); }
     float h1(float n){ return fract(sin(n) * 43758.5453); }
     void main(){
       vec2 c = vUv - 0.5; float r = length(c * vec2(uAspect, 1.0) / uAspect * 1.4);
       vec3 col = texture2D(tDiffuse, vUv).rgb;
-      if (uSharp > 0.01) {   // Nachschärfen (gleicht die niedrigere Renderauflösung auf dem Handy aus), begrenzt gegen helle Säume
-        vec3 nb = texture2D(tDiffuse, vUv + vec2(uTexel.x, 0.0)).rgb + texture2D(tDiffuse, vUv - vec2(uTexel.x, 0.0)).rgb + texture2D(tDiffuse, vUv + vec2(0.0, uTexel.y)).rgb + texture2D(tDiffuse, vUv - vec2(0.0, uTexel.y)).rgb;
-        col += clamp((col - nb * 0.25) * uSharp, -col * 0.4, col * 0.4);
+      { // Kantenglättung (FXAA) und Nachschärfen teilen sich vier Abtastungen an den Ecken: glatte Flächen kosten dadurch nicht mehr als vorher
+        vec3 nw = texture2D(tDiffuse, vUv - uTexel).rgb, ne = texture2D(tDiffuse, vUv + vec2(uTexel.x, -uTexel.y)).rgb, sw = texture2D(tDiffuse, vUv + vec2(-uTexel.x, uTexel.y)).rgb, se = texture2D(tDiffuse, vUv + uTexel).rgb;
+        float lNW = pl(nw), lNE = pl(ne), lSW = pl(sw), lSE = pl(se), lM = pl(col);
+        float lMin = min(lM, min(min(lNW, lNE), min(lSW, lSE))), lMax = max(lM, max(max(lNW, lNE), max(lSW, lSE)));
+        if (uAA > 0.5 && lMax - lMin > max(0.035, lMax * 0.12)) {   // Kante: entlang der Kante mitteln (Treppenstufen an Bäumen, Gras, Auto)
+          vec2 dir = vec2((lSW + lSE) - (lNW + lNE), (lNW + lSW) - (lNE + lSE));
+          dir = clamp(dir / (min(abs(dir.x), abs(dir.y)) + max((lNW + lNE + lSW + lSE) * 0.03125, 0.0078125)), -8.0, 8.0) * uTexel;
+          vec3 cA = 0.5 * (texture2D(tDiffuse, vUv - dir * 0.16667).rgb + texture2D(tDiffuse, vUv + dir * 0.16667).rgb);
+          vec3 cB = cA * 0.5 + 0.25 * (texture2D(tDiffuse, vUv - dir * 0.5).rgb + texture2D(tDiffuse, vUv + dir * 0.5).rgb);
+          float lB = pl(cB); col = (lB < lMin || lB > lMax) ? cA : cB;
+        } else if (uSharp > 0.01) col += clamp((col - (nw + ne + sw + se) * 0.25) * uSharp * 0.75, -col * 0.4, col * 0.4);   // Fläche: nachschärfen (gleicht die niedrigere Renderauflösung auf dem Handy aus), begrenzt gegen helle Säume
       }
       if (uRays > 0.001) col += texture2D(tRays, vUv).rgb * uRays;   // Lichtstrahlen (Sonne durch Bäume)
+      float wB = 0.0;
       if (uBlur > 0.002) {   // Tempo-Unschärfe nur an den Seiten und oben, die Strecke bleibt scharf
-        float wB = max(smoothstep(0.2, 0.5, abs(c.x)), smoothstep(0.24, 0.5, c.y) * 0.8);
+        wB = max(smoothstep(0.2, 0.5, abs(c.x)), smoothstep(0.24, 0.5, c.y) * 0.8);
         if (wB > 0.01) {
           vec3 acc = col; vec2 d = c * uBlur * 0.1 * wB;
           for (int i = 1; i <= 11; i++) acc += texture2D(tDiffuse, vUv - d * float(i) / 11.0).rgb;   // 11 Schritte: weicher Verlauf statt einzelner Kopien
           col = mix(col, acc / 12.0, wB);
         }
       }
-      col.r = mix(col.r, texture2D(tDiffuse, vUv + c * uCA).r, 0.85); col.b = mix(col.b, texture2D(tDiffuse, vUv - c * uCA).b, 0.85);
+      // Farbsaum der Linse; in der Tempo-Unschärfe nicht (dort blieben Rot und Blau scharf, Grün verwischt: bunte Ränder an Bäumen und Zuschauern)
+      float caW = 0.85 * (1.0 - wB);
+      if (caW > 0.01) { col.r = mix(col.r, texture2D(tDiffuse, vUv + c * uCA).r, caW); col.b = mix(col.b, texture2D(tDiffuse, vUv - c * uCA).b, caW); }
       // Tonemapping + sRGB direkt hier (spart den eigenen Output-Durchgang über das ganze Bild)
       col = linearToOutputTexel(vec4(toneMapping(col), 1.0)).rgb;
       float L = lum(col); col = mix(vec3(L), col, uSat);
@@ -2661,15 +2757,21 @@ async function loadCar(def, own) {
   dT.colorSpace = THREE.SRGBColorSpace;
   const A = analyseCar(dT.image, pos, nor, uv, idx, ranges[0], ranges[1], def);
   const mk = isBody => {
-    const m = new THREE.MeshStandardMaterial({ map: dT, roughness: def.rough || 0.5, metalness: 0.05, envMap, envMapIntensity: 0.75 });
+    // Karosserie mit Klarlack: über dem matten Grundlack liegt eine glatte Schicht, in der sich Himmel, Wolken und Sonne spiegeln (auf "Schnell" ohne)
+    const m = isBody && S.gfx !== 'low' ? new THREE.MeshPhysicalMaterial({ map: dT, roughness: def.rough || 0.5, metalness: 0.05, envMap, envMapIntensity: 0.75, clearcoat: 1, clearcoatRoughness: 0.1 })
+      : new THREE.MeshStandardMaterial({ map: dT, roughness: def.rough || 0.5, metalness: 0.05, envMap, envMapIntensity: 0.75 });
     m.onBeforeCompile = sh => {
+      // unter Bäumen spiegelt sich weniger heller Himmel im Auto
+      sh.fragmentShader = sh.fragmentShader.replace('#include <envmap_physical_pars_fragment>', THREE.ShaderChunk.envmap_physical_pars_fragment.replace(/envMapIntensity/g, '( envMapIntensity * mix( 0.5, 1.0, uCarSun ) )'));
       sh.uniforms.uCarSun = US; sh.uniforms.uBrake = UB; sh.uniforms.brakeMap = { value: A.mask }; sh.uniforms.uHead = own ? { value: 0 } : HLU; sh.uniforms.uHeadC = { value: new THREE.Color(def.hlc || 0xffdcaa) };
       sh.fragmentShader = 'uniform float uCarSun; uniform float uBrake; uniform sampler2D brakeMap; uniform float uHead; uniform vec3 uHeadC;\n' + sh.fragmentShader;
       if (isBody && def.tl && def.tl.fill) sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n{ float bl = texture2D(brakeMap, vMapUv).r; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.32, 0.02, 0.02), smoothstep(0.15, 0.6, bl)); }');
       if (isBody) sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n{ float bm = texture2D(brakeMap, vMapUv).r; totalEmissiveRadiance += vec3(3.2, 0.12, 0.05) * bm * uBrake + vec3(0.35, 0.0, 0.0) * bm * (1.0 - uHead); float hm = texture2D(brakeMap, vMapUv).g; float hl = smoothstep(0.08, 0.55, dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11))); totalEmissiveRadiance += uHeadC * hm * uHead * (0.2 + 0.8 * hl); }');
       World.patchLit(sh, 'uCarSun', 'mix(0.75, 1.0, uCarSun)');
+      // Glanzlichter im Klarlack begrenzen: die Sonne (direkt und als Spiegelbild) überstrahlt sonst die halbe Motorhaube
+      sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n#ifdef USE_CLEARCOAT\nclearcoatSpecularDirect = min( clearcoatSpecularDirect, vec3( 1.2 ) ); clearcoatSpecularIndirect = min( clearcoatSpecularIndirect, vec3( 1.5 ) );\n#endif');
     };
-    m.customProgramCacheKey = () => isBody ? (def.tl && def.tl.fill ? 'carBodyF2' : 'carBody2') : 'carWheel2';
+    m.customProgramCacheKey = () => isBody ? (def.tl && def.tl.fill ? 'carBodyF3' : 'carBody3') : 'carWheel3';
     return m;
   };
   const bodyMat = mk(true), wheelMat = mk(false);
@@ -3983,6 +4085,7 @@ const _sp = new THREE.Vector3(), _cd = new THREE.Vector3(), STREAM = { t: 0 };
 function render(dt) {
   if (window.__ortho) { carObj.root.updateMatrixWorld(true); const o = window.__ortho; o.position.set(0, 0, window.__orthoZ || -6).applyMatrix4(carObj.root.matrixWorld); o.up.set(0, 1, 0); o.lookAt(new THREE.Vector3(0, 0, 0).applyMatrix4(carObj.root.matrixWorld)); renderer.render(scene, o); return; }
   const cx = car ? car.x : 0, cz = car ? car.z : 0, cy = car ? car.y : 0;
+  WIND.value = (WIND.value + dt * 1.7) % 628.3185;   // Vielfaches von 10π: beide Schwingungen im Gras laufen ohne Sprung weiter
   sun.position.set(cx + lightDir.x * 200, cy + lightDir.y * 200, cz + lightDir.z * 200); sun.target.position.set(cx, cy, cz);
   // Waldabschnitte ausblenden, die weit weg sind
   const vd = (scene.fog.density > 0.007 ? 260 : 420) ** 2;
@@ -4749,6 +4852,7 @@ async function boot() {
 window.__dbg = () => ({ state, s: car?.q.s, lat: car?.q.lat, kmh: car ? car.u * 3.6 : 0, gear: car?.gear, fps: fpsA, t: raceT, air: car?.air, notes: CP.key, said: (window.__said || []).slice(-4).join(' | '), tri: renderer.info.render.triangles, calls: renderer.info.render.calls, res: resScale, stg: STG.id, lt: window.__lt, bt: window.__bt });
 window.__tp = (s, lat = 0) => { Phys.reset(car, T, s); if (lat) { car.x += T.lx[Math.floor(s)] * lat; car.z += T.lz[Math.floor(s)] * lat; } camInit = false; CP.idx = NOTES.findIndex(N => N.s1 > s); if (CP.idx < 0) CP.idx = NOTES.length; CP.cur = []; };
 window.__state = st => { state = st; };
+window.__light = k => applyLight(k);
 window.__start = () => { buildOpp(); startStage(); };
 window.__speed = v => { car.u = v; };
 window.__car = () => car;
