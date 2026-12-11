@@ -6,7 +6,7 @@ version: v14.23
 # Grafik (Shader und Bildnachbearbeitung)
 
 Was das Spiel an Grafik-Effekten hat, was mit v14.23 dazugekommen ist, wo man es einstellt und was es kostet.
-Stand: v14.23 liegt auf dem Branch `claude/awesome-allen-0gw24s`, noch nicht auf `main`.
+Stand: v14.23 ist seit dem 11.12.2026 auf `main`.
 
 ## Ausgangslage (bis v14.22)
 Das Spiel hatte schon viel: three.js 0.160, HDR-Bild mit ACES-Tonemapping, Himmel aus dem three.js-Himmelsmodell (einmal pro Etappe in eine Würfeltextur gebacken),
