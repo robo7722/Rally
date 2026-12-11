@@ -2325,11 +2325,8 @@ const NightSkyMat = () => new THREE.ShaderMaterial({ side: THREE.BackSide, depth
     }` });
 const nightSky = new THREE.Mesh(new THREE.SphereGeometry(950, 48, 24), NightSkyMat()), nightSky2 = new THREE.Mesh(new THREE.SphereGeometry(950, 32, 16), NightSkyMat());
 nightSky.visible = nightSky2.visible = false; skyScene.add(nightSky); envScene.add(nightSky2);
-// Wolken: werden wie der Himmel nur einmal pro Etappe gezeichnet (in Himmels- und Spiegelbild gebacken) und kosten im Rennen nichts.
-// Je Lichtstimmung: [Bedeckung 0..1, Schleierwolken 0..1, Dunkelheit der Wolkenunterseiten 0..1, Himmelsblau 0..1 (dunkelt den Himmel nach oben hin ab)]
-const CLOUDS = { dawn: [0.34, 0.6, 0.6, 0.6], morning: [0.3, 0.35, 0.45, 0.7], noon: [0.34, 0.15, 0.5, 0.75], afternoon: [0.38, 0.3, 0.55, 0.7], evening: [0.34, 0.6, 0.65, 0.6], fog: [0.42, 0.35, 0.15, 0.0], overcast: [0.92, 0.0, 0.75, 0.3], winter: [0.26, 0.6, 0.5, 0.6], snowfall: [1.0, 0.0, 0.45, 0.0], savanna: [0.28, 0.4, 0.5, 0.6], hot: [0.14, 0.2, 0.4, 0.55], night: [0.34, 0.25, 0.8, 0.0], dusk: [0.38, 0.65, 0.75, 0.65] };
-// Je Land: wie viele Haufenwolken (Griechenland im Sommer fast klar, Finnland mit typischem Sommerhimmel); geschlossene Decken (Nebel, Schneefall, bewölkt) bleiben geschlossen
-const CLOUD_LAND = { monte: 1.0, sweden: 0.9, kenya: 0.85, greece: 0.4, ce: 1.1, finland: 1.2 };
+// Himmelsblau je Lichtstimmung, 0..1: wie stark der Himmel nach oben hin abgedunkelt und blau wird (Nebel, Schneefall, bewölkt und Nacht bleiben, wie sie sind)
+const SKY_BLUE = { dawn: 0.6, morning: 0.7, noon: 0.75, afternoon: 0.7, evening: 0.6, winter: 0.6, savanna: 0.6, hot: 0.55, dusk: 0.65 };
 // Himmelsblau: multipliziert den (sehr hellen) Himmel nach oben hin mit einem Blauton, der Horizont bleibt, wie er ist (passt weiter zum Nebel)
 const skyTintMat = new THREE.ShaderMaterial({ side: THREE.BackSide, transparent: true, depthWrite: false, depthTest: false, blending: THREE.CustomBlending, blendSrc: THREE.DstColorFactor, blendDst: THREE.ZeroFactor,
   uniforms: { uSun: { value: new THREE.Vector3(0, 1, 0) }, uTint: { value: new THREE.Color(1, 1, 1) } },   // uTint: Faktor im Zenit (1,1,1 = aus)
@@ -2340,41 +2337,7 @@ const skyTintMat = new THREE.ShaderMaterial({ side: THREE.BackSide, transparent:
       t *= 1.0 - 0.65 * pow(max(dot(d, normalize(uSun)), 0.0), 3.0);   // rund um die Sonne bleibt der Himmel hell
       gl_FragColor = vec4(mix(vec3(1.0), uTint, t), 1.0);
     }` });
-const cloudMat = new THREE.ShaderMaterial({ side: THREE.BackSide, transparent: true, depthWrite: false, depthTest: false,
-  uniforms: { uSun: { value: new THREE.Vector3(0, 1, 0) }, uLit: { value: new THREE.Color(1, 1, 1) }, uShade: { value: new THREE.Color(0.5, 0.55, 0.62) }, uHaze: { value: new THREE.Color(0.7, 0.75, 0.8) },
-    uCover: { value: 0.4 },    // 0..1 Anteil des Himmels unter Haufenwolken
-    uCirrus: { value: 0.3 },   // 0..1 Stärke der hohen Schleierwolken
-    uDark: { value: 0.5 },     // 0..1 wie dunkel dicke Wolken auf der sonnenabgewandten Seite werden
-    uSeed: { value: 0 } },     // verschiebt das Muster, damit jede Etappe ihren eigenen Himmel hat
-  vertexShader: 'varying vec3 vD; void main(){ vD = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-  fragmentShader: `uniform vec3 uSun, uLit, uShade, uHaze; uniform float uCover, uCirrus, uDark, uSeed; varying vec3 vD;
-    float h2(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
-    float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(h2(i), h2(i + vec2(1.0, 0.0)), f.x), mix(h2(i + vec2(0.0, 1.0)), h2(i + vec2(1.0, 1.0)), f.x), f.y); }
-    float fbm(vec2 p){ float s = 0.0, a = 0.5; for (int i = 0; i < 6; i++) { s += a * vn(p); p = mat2(1.6, 1.2, -1.2, 1.6) * p + 17.0; a *= 0.5; } return s; }
-    float puff(vec2 p){ p += 0.45 * vec2(fbm(p * 1.3 + 3.1), fbm(p * 1.3 + 9.7)) - 0.22; return fbm(p); }   // verwirbelt: bauschige statt gleichmäßiger Ränder
-    void main(){
-      vec3 d = normalize(vD); if (d.y < 0.004) discard;
-      vec2 uv = d.xz / (d.y + 0.18) * 1.3 + uSeed;   // Wolkendecke als Ebene über dem Betrachter, zum Horizont hin gestaucht
-      float mu = max(dot(d, normalize(uSun)), 0.0);
-      // Haufenwolken
-      float n = puff(uv), th = mix(0.76, 0.1, uCover);
-      float a = smoothstep(th, th + 0.2, n), thick = smoothstep(th, th + 0.42, n);
-      vec2 ts = normalize(uSun.xz / (max(uSun.y, 0.0) + 0.18) * 1.3 + uSeed - uv + 1e-4);   // Richtung zur Sonne in der Wolkenebene
-      float lit = clamp(0.5 + (n - puff(uv + ts * 0.2)) * 5.0, 0.0, 1.0);   // der Sonne zugewandte Flanken sind hell
-      vec3 col = mix(uShade, uLit, lit * (1.0 - thick * uDark * 0.6));
-      col = mix(col, uShade * (1.0 - 0.45 * uDark), thick * uDark * (1.0 - lit));
-      col += uLit * pow(mu, 10.0) * (1.0 - thick) * 0.7;   // heller Saum bei Wolken nahe der Sonne
-      a *= mix(1.0, smoothstep(0.999, 0.955, mu), 1.0 - 0.75 * uCover * uCover);   // rund um die Sonne reißt die Decke auf (sie bleibt sichtbar)
-      // hohe Schleierwolken
-      float c = fbm(mat2(0.8, 0.6, -0.6, 0.8) * uv * vec2(0.3, 1.5) + 31.0 + uSeed);
-      float a2 = smoothstep(0.46, 0.8, c) * uCirrus * 0.7 * smoothstep(0.3, 0.7, fbm(uv * 0.35 + 5.0));
-      vec3 col2 = mix(uLit, vec3(1.0), 0.15) * (0.82 + 0.5 * pow(mu, 6.0));
-      col = mix(col2, col, a); float al = a + a2 * (1.0 - a);
-      // zum Horizont: im Dunst verschwinden
-      col = mix(uHaze, col, 0.35 + 0.65 * smoothstep(0.0, 0.17, d.y)); al *= smoothstep(0.006, 0.07, d.y);
-      gl_FragColor = vec4(col, al);
-    }` });
-{ const g = new THREE.SphereGeometry(300, 48, 24); for (const sc of [skyScene, envScene]) for (const [mat, ro] of [[skyTintMat, 4], [cloudMat, 5]]) { const m = new THREE.Mesh(g, mat); m.renderOrder = ro; m.frustumCulled = false; sc.add(m); } }
+{ const g = new THREE.SphereGeometry(300, 32, 16); for (const sc of [skyScene, envScene]) { const m = new THREE.Mesh(g, skyTintMat); m.renderOrder = 4; m.frustumCulled = false; sc.add(m); } }
 const _skyBlue = new THREE.Color(0.4, 0.58, 0.93);
 const ENV_GROUND = { snow: 0xa8b0bc, savanna: 0x6a5032, dry: 0x6a6048, alpine: 0x4a4c48, forest: 0x2c3524, forestG: 0x2a3a22 };
 function applyLight(key) {
@@ -2394,13 +2357,7 @@ function applyLight(key) {
   if (NIGHT && ['monte', 'kenya', 'greece'].includes(STG && STG.theme)) { const th = STG.theme, f = th === 'monte' ? 0.32 : th === 'kenya' ? 2.2 : 0.63; sun.intensity *= f; hemi.intensity *= th === 'kenya' ? 1.9 : f + 0.03; FOGC.multiplyScalar(th === 'monte' ? 0.3 : th === 'kenya' ? 0.8 : 0.5); scene.fog.color.copy(FOGC); scene.fog.density *= th === 'monte' ? 1.45 : 1.1; for (const ns of [nightSky, nightSky2]) ns.material.uniforms.uDark.value = 0.55; }
   else for (const ns of [nightSky, nightSky2]) ns.material.uniforms.uDark.value = 1;
   envGround.material.color.setHex(ENV_GROUND[TH.ground] || 0x2c3524); if (NIGHT) envGround.material.color.multiplyScalar(0.1);
-  { // Wolken passend zum Licht einfärben: tief stehende Sonne färbt sie, nachts leuchtet nur der Mond sie schwach an
-    const C = CLOUDS[key] || CLOUDS.afternoon, u = cloudMat.uniforms, low = clamp(1 - L.el / 24, 0, 1);
-    skyTintMat.uniforms.uSun.value.copy(sunDir); skyTintMat.uniforms.uTint.value.setRGB(1, 1, 1).lerp(_skyBlue, NIGHT ? 0 : C[3]);
-    u.uSun.value.copy(sunDir); u.uCover.value = C[0] >= 0.9 ? C[0] : Math.min(0.85, C[0] * (CLOUD_LAND[STG && STG.theme] ?? 1)); u.uCirrus.value = C[1]; u.uDark.value = C[2]; u.uSeed.value = ((STG ? STG.seed : 1) % 89) * 0.731;
-    if (NIGHT) { const dk = nightSky.material.uniforms.uDark.value; u.uLit.value.setRGB(0.05, 0.06, 0.09).multiplyScalar(dk); u.uShade.value.setRGB(0.007, 0.01, 0.019); u.uHaze.value.setRGB(0.04, 0.06, 0.1).multiplyScalar(dk); }
-    else { u.uLit.value.setRGB(1, 1, 1).lerp(sun.color, 0.3 + 0.6 * low).multiplyScalar(1.15 - 0.2 * low); u.uShade.value.setHex(L.hemiS).multiplyScalar(0.5 - 0.16 * low).lerp(FOGC, 0.15).lerp(u.uLit.value, (1 - C[2]) * 0.6); u.uHaze.value.setHex(L.fog); }
-  }
+  skyTintMat.uniforms.uSun.value.copy(sunDir); skyTintMat.uniforms.uTint.value.setRGB(1, 1, 1).lerp(_skyBlue, NIGHT ? 0 : SKY_BLUE[key] || 0);
   cubeCam.update(renderer, skyScene);
   const old = envMap; envMap = pmrem.fromScene(envScene, 0.02).texture; if (old) old.dispose();
   if (carObj) carObj.root.traverse(o => { if (o.material && o.material.envMap) o.material.envMap = envMap; });
@@ -2757,7 +2714,7 @@ async function loadCar(def, own) {
   dT.colorSpace = THREE.SRGBColorSpace;
   const A = analyseCar(dT.image, pos, nor, uv, idx, ranges[0], ranges[1], def);
   const mk = isBody => {
-    // Karosserie mit Klarlack: über dem matten Grundlack liegt eine glatte Schicht, in der sich Himmel, Wolken und Sonne spiegeln (auf "Schnell" ohne)
+    // Karosserie mit Klarlack: über dem matten Grundlack liegt eine glatte Schicht, in der sich Himmel und Sonne spiegeln (auf "Schnell" ohne)
     const m = isBody && S.gfx !== 'low' ? new THREE.MeshPhysicalMaterial({ map: dT, roughness: def.rough || 0.5, metalness: 0.05, envMap, envMapIntensity: 0.75, clearcoat: 1, clearcoatRoughness: 0.1 })
       : new THREE.MeshStandardMaterial({ map: dT, roughness: def.rough || 0.5, metalness: 0.05, envMap, envMapIntensity: 0.75 });
     m.onBeforeCompile = sh => {
