@@ -1,12 +1,12 @@
 ---
 tags: [rally, grafik, shader, threejs]
 erstellt: 2026-12-11
-version: v14.23
+version: v14.24
 ---
 # Grafik (Shader und Bildnachbearbeitung)
 
-Was das Spiel an Grafik-Effekten hat, was mit v14.23 dazugekommen ist, wo man es einstellt und was es kostet.
-Stand: v14.23 ist seit dem 11.12.2026 auf `main`.
+Was das Spiel an Grafik-Effekten hat, was mit v14.23 und v14.24 dazugekommen ist, wo man es einstellt und was es kostet.
+Stand: v14.23 ist seit dem 11.12.2026 auf `main`, v14.24 liegt auf dem Arbeitszweig.
 
 ## Ausgangslage (bis v14.22)
 Das Spiel hatte schon viel: three.js 0.160, HDR-Bild mit ACES-Tonemapping, Himmel aus dem three.js-Himmelsmodell (einmal pro Etappe in eine Würfeltextur gebacken),
@@ -37,6 +37,49 @@ Auf „Schnell“ gibt es Himmelsblau, Gegenlicht, Wind und Glitzern ebenfalls; 
 Zuerst gab es auch Haufen- und Schleierwolken (eigener Shader, je Lichtstimmung und Land, einmal pro Etappe gebacken).
 Robert wollte sie nach den Vergleichsbildern nicht: am 11.12.2026 wieder ausgebaut, der Rest des Pakets blieb.
 Der Code steht noch im Commit `f620e9d` (`cloudMat`, `CLOUDS`, `CLOUD_LAND`), falls er je wieder gebraucht wird.
+
+## Neu in v14.24
+| Was | Wie | Grafikstufe |
+|---|---|---|
+| **Schmutz am Auto** | Lack und Reifen werden während der Etappe dreckig, auch die Lauffläche; die Farbe richtet sich nach dem Untergrund. Neustart setzt zurück | alle |
+| **Reifenspuren in 3D** | alle vier Räder drücken eine Rinne mit aufgeworfenem Rand in losen Boden (Höhenfunktion im Shader, Parallaxe, Selbstschatten) | alle, Parallaxe und Schatten nur „Schön“ und „Ultra“ |
+| **Spurfarbe** | Schatten in der Rinne haben die Farbe des Bodens (Schnee hellblau, Erde braun) und werden nie schwarz | alle |
+| **Profilabdruck** | nur schwach und stellenweise verwischt, je Untergrund verschieden: feuchte Erde am deutlichsten, heller Schotter fast nichts | alle |
+| **Asphalt** | rollende Reifen hinterlassen nichts, auch keine eingebackenen Fahrspuren mehr. Nur Driften, durchdrehende oder blockierte Räder schreiben schwarzen Gummi | alle |
+| **Boden am Straßenrand** | Bankett und Gelände rechnen denselben Boden aus Weltkoordinaten (keine Naht), Schneedecke aus Rauschen mit nassen Rändern | alle |
+| **Eis und Pfützen** | neues Aussehen, dazu Spiegelung der Umgebung im Bildraum (SSR) | SSR nur „Schön“ und „Ultra“, sonst Himmelsspiegelung |
+| **Pfützen** | nur noch auf den Etappen mit Nebel und bedecktem Himmel in Mitteleuropa, mit unregelmäßigem Rand; Trockene haben keine mehr | alle |
+| **Umgebungsverdeckung (AO)** | dunkle Übergänge, wo Dinge aufeinandertreffen | „Schön“ und „Ultra“ |
+
+### Bäume je Land
+| Land | Bäume | Geändert |
+|---|---|---|
+| Monte-Carlo | verschneite Fichte, Kiefer, kahler Laubbaum | kahle Laubbäume neu, weniger Kiefern |
+| Schweden | verschneite Fichte, Kiefer, kahle Birke | vorher nur Fichten |
+| Kenia | Schirmakazie | passte |
+| Griechenland | Olive, Zypresse, Pinie | Zypresse und Pinie waren fast schwarz, jetzt grün |
+| Mitteleuropa | Fichte, Laubbaum und Birke im Herbst | Fichte aufgehellt |
+| Finnland | Fichte, Kiefer, Birke | Kiefern neu, Fichte aufgehellt |
+
+### Stellschrauben v14.24
+| Wert | Wo | Wirkung |
+|---|---|---|
+| `uLug` | `SKID.reset` | Stärke des Profilabdrucks (Schnee 0,07 · Kenia 0,11 · Griechenland 0,06 · Erde 0,14) |
+| `uDepth` | `SKID.reset` | Tiefe der Rinne in m (Schnee 0,11, sonst 0,075) |
+| `uTint`, `uShade` | `SKID.reset` | Farbe der Rinne und ihres Schattens |
+| `sstep(0.45, 1.1, slide)` | `effects` | ab wann Reifen auf Asphalt Gummi lassen |
+| `trees: {…}` | Rallye-Themen | Baumarten und Anteile |
+
+### Leistung v14.24 (Software-Grafik, „Schön“, nur als Vergleich)
+| Etappe | v14.22 | v14.24 | Unterschied |
+|---|---|---|---|
+| Finnland SS1 | 490 ms | 638 ms | +30 % |
+| Schweden SS1 | 521 ms | 662 ms | +27 % |
+| Monte-Carlo SS2 | 482 ms | 580 ms | +20 % |
+
+Je ein Lauf. Das ist spürbar mehr als bei v14.23. Auf einem echten Handy nicht gemessen; ruckelt es dort, zuerst AO und SSR abschalten oder „Schnell“ wählen.
+
+Bilder: `docs/grafik-v14.24/`
 
 ## Bilder
 - `docs/grafik-v14.23/Vorher-Nachher-1.jpg`: Monte-Carlo, Finnland, Kenia
