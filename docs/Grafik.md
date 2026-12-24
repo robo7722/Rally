@@ -1,12 +1,12 @@
 ---
 tags: [rally, grafik, shader, threejs]
 erstellt: 2026-12-11
-version: v14.24
+version: v14.25
 ---
 # Grafik (Shader und Bildnachbearbeitung)
 
-Was das Spiel an Grafik-Effekten hat, was mit v14.23 und v14.24 dazugekommen ist, wo man es einstellt und was es kostet.
-Stand: v14.23 ist seit dem 11.12.2026 auf `main`, v14.24 liegt auf dem Arbeitszweig.
+Was das Spiel an Grafik-Effekten hat, was mit v14.23 bis v14.25 dazugekommen ist, wo man es einstellt und was es kostet.
+Stand: v14.23 ist seit dem 11.12.2026 auf `main`, v14.24 und v14.25 liegen auf dem Arbeitszweig.
 
 ## Ausgangslage (bis v14.22)
 Das Spiel hatte schon viel: three.js 0.160, HDR-Bild mit ACES-Tonemapping, Himmel aus dem three.js-Himmelsmodell (einmal pro Etappe in eine Würfeltextur gebacken),
@@ -37,6 +37,29 @@ Auf „Schnell“ gibt es Himmelsblau, Gegenlicht, Wind und Glitzern ebenfalls; 
 Zuerst gab es auch Haufen- und Schleierwolken (eigener Shader, je Lichtstimmung und Land, einmal pro Etappe gebacken).
 Robert wollte sie nach den Vergleichsbildern nicht: am 11.12.2026 wieder ausgebaut, der Rest des Pakets blieb.
 Der Code steht noch im Commit `f620e9d` (`cloudMat`, `CLOUDS`, `CLOUD_LAND`), falls er je wieder gebraucht wird.
+
+## Neu in v14.25
+| Was | Wie | Grafikstufe |
+|---|---|---|
+| **Ein Lack-Look für alle Autos** | Farben gedeckter, Weiß brennt nicht mehr aus, Flanken und Schweller dunkler als Haube und Dach, Lack ungleichmäßig glatt, Waldrand als Saum in der Spiegelung, unten immer etwas Straßenstaub | alle, Spiegelung nur „Schön“ und „Ultra“ |
+| **Scheiben** | dunkle Flächen bleiben glatt und spiegeln klarer als der Lack; allein aus der Texturfarbe, ohne Sonderwerte je Auto | „Schön“ und „Ultra“ |
+| **Felgen** | werden mit dreckig, sauber leicht metallisch | alle |
+| **Winterboden Monte-Carlo** | geschlossenere Schneedecke, bereiftes statt gelbes Gras | alle |
+| **Dämmerung im Schnee** | rosa Licht und blaue Schatten statt Orange (Sisteron, Umeå) | alle |
+| **Umgebungsverdeckung berichtigt** | wirkte nur auf Grün und färbte lila; jetzt neutral und etwas kräftiger | „Schön“ und „Ultra“ |
+
+### Durchsichtige Scheiben: gebaut und verworfen
+Glas mit Innenraum, Helmen und je Auto vermessenen B-Säulen sah nicht gut aus: Fenster und Lack liegen in derselben 512er-Textur, die Ränder wurden stufig oder wellig, schwarze Verkleidung wurde zu Glas.
+Sauber ginge es nur mit eigenen Scheiben im Modell. Robert hat sich stattdessen für einen allgemeinen Look entschieden.
+
+### Ansagen geprüft
+15 Etappen gegen v14.22 verglichen: Jede Eisplatte in Monte-Carlo hat genau eine Ansage, in allen anderen Ländern sind die Ansagen unverändert. Pfützen wurden nie angesagt.
+Die nassen Stellen in Mitteleuropa SS1 und SS3 kosten Grip und haben ebenfalls keine Ansage (war schon immer so).
+
+### Lehre
+Der Farbsaum holte Rot und Blau neu aus dem Rohbild und überschrieb damit alles davor (Verdeckung, Glättung, Schärfe). Effekte, die mehrere Abtastungen mischen, nur als Differenz aufaddieren.
+
+Bilder: `docs/grafik-v14.25/`
 
 ## Neu in v14.24
 | Was | Wie | Grafikstufe |
