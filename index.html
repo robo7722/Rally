@@ -273,6 +273,14 @@ input[type=text]{background:rgba(0,0,0,.35);border:1px solid rgba(170,200,255,.4
 #loading{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;background:radial-gradient(120% 90% at 50% 0%,#162c5e,#070e22 60%,#040811);z-index:50;font-style:italic;font-weight:700}
 #loadBar{width:min(420px,70vw);height:8px;border:1px solid rgba(255,255,255,.35);border-radius:5px;overflow:hidden}
 #loadBar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--y),#ff8a00);transition:width .2s}
+#crt{position:fixed;inset:0;width:100%;height:100%;z-index:200;pointer-events:none;display:none}body.crt #crt{display:block}
+@font-face{font-family:'Pixel';src:url(fonts/pixel.woff2) format('woff2');size-adjust:118%}
+body.ps1{--f:'Pixel',monospace;font-synthesis:none}
+body.ps1 *,body.ps1 *::before,body.ps1 *::after{border-radius:0!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important;letter-spacing:0!important;font-weight:400!important;font-style:normal!important;box-shadow:none!important}
+body.ps1 :is(div,span,b,button,small,h1,h2,h3,p){text-shadow:2px 2px 0 rgba(0,0,0,.85)}
+body.ps1 :is(.on,.cont,.main,.hi,.hgo,.nc,.cbadge,.mb:hover,.mb:focus,.sbtn:hover,.backb:hover),body.ps1 :is(.on,.cont,.main,.hi,.hgo) *{text-shadow:none!important}
+body.ps1 .logo .a{background:none;color:#fff;filter:none;text-shadow:4px 4px 0 #0a1430}
+body.ps1 img,body.ps1 canvas:not(#crt){image-rendering:pixelated}
 #rotate{position:fixed;inset:0;z-index:80;display:none;align-items:center;justify-content:center;flex-direction:column;gap:12px;background:#050a18;font:italic 900 22px var(--f);text-align:center;padding:20px}
 @media (orientation:portrait) and (max-width:900px){body.playing #rotate{display:flex}}
 .ver{position:fixed;left:calc(10px + env(safe-area-inset-left));bottom:4px;z-index:90;font:600 11px var(--f);color:rgba(255,255,255,.5);pointer-events:none;text-shadow:0 1px 2px #000}
@@ -472,6 +480,7 @@ body.pad #touch{display:none!important}
 </head>
 <body>
 <canvas id="gl"></canvas>
+<canvas id="crt" aria-hidden="true"></canvas>
 
 <div id="hud" class="hidden">
   <div id="board" class="pnl"></div>
@@ -677,7 +686,7 @@ body.pad #touch{display:none!important}
 
 <div id="loading"><div class="logo"><span class="a" style="font-size:60px">RALLY</span><span class="b" style="font-size:36px">RACING</span></div><div id="loadBar"><i></i></div><div id="loadTxt">Lade …</div></div>
 <div id="rotate"><div style="font-size:60px">⟳</div>Bitte das Handy quer halten</div>
-<div class="ver" id="ver">Rally Racing v14.25</div>
+<div class="ver" id="ver">Rally Racing v14.27</div>
 
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
 <script type="module">
@@ -1478,8 +1487,13 @@ const TEX = (() => {
       if (leafy) { x.beginPath(); x.ellipse(px, py, 3 + R() * 4, 2 + R() * 2.5, R() * 3, 0, 7); x.fill(); }
       else { const a = R() * 6.28, l = 4 + R() * 6; x.lineWidth = 1.2; x.beginPath(); x.moveTo(px, py); x.lineTo(px + Math.cos(a) * l, py + Math.sin(a) * l); x.stroke(); }
     }
-    if (kind === 'spruceS' || kind === 'pineS') { // Schnee auf den Ästen: weiße Bänder oben
-      for (let s = 0; s < 900; s++) { const px = R() * W, py = R() * W; x.fillStyle = ['#ffffff', '#eef3fa', '#dfe8f4'][R() * 3 | 0]; x.globalAlpha = 0.75 + R() * 0.25; x.beginPath(); x.ellipse(px, py, 4 + R() * 9, 1.5 + R() * 2.5, (R() - 0.5) * 0.4, 0, 7); x.fill(); }
+    if (kind === 'spruceS' || kind === 'pineS') { // Schnee liegt oben auf dem Ast (Bildmitte), die Spitzen (unterer Bildrand) bleiben grün; weiche Polster mit blauem Schatten darunter
+      const end = kind === 'pineS' ? 0.6 : 0.8;
+      const pad = (px, py, r, col, a) => { for (const ox of [-W, 0, W]) { if (px + ox < -r || px + ox > W + r) continue; const g = x.createRadialGradient(px + ox, py, r * 0.35, px + ox, py, r); g.addColorStop(0, col); g.addColorStop(1, col + '00'); x.globalAlpha = a; x.fillStyle = g; x.fillRect(px + ox - r, py - r, r * 2, r * 2); } };
+      const L = []; for (let s = 0; s < 430; s++) { const t = Math.pow(R(), 0.75); L.push([R() * W, t * (end + (R() - 0.5) * 0.3) * W, (6 + R() * R() * 20) * (1.25 - t * 0.6)]); }
+      L.sort((a, b) => a[1] - b[1]);
+      for (const [px, py, r] of L) { pad(px, py + r * 0.45, r, '#8ea3ba', 0.32); pad(px, py, r, R() < 0.5 ? '#f3f7fc' : '#e4ecf6', 0.95); }
+      for (let s = 0; s < 620; s++) { const px = R() * W, py = (0.1 + Math.sqrt(R()) * 0.9) * W, l = 4 + R() * 7; x.strokeStyle = cols[R() * cols.length | 0]; x.globalAlpha = 0.35 + R() * 0.4; x.lineWidth = 1.4; x.beginPath(); x.moveTo(px, py); x.lineTo(px + (R() - 0.5) * 7, py + l); x.stroke(); }   // einzelne Nadeln schauen heraus
     }
     x.globalAlpha = 1; return toTex(c);
   }
@@ -1683,7 +1697,12 @@ const World = (() => {
         const ao = y < y0 - 0.2 && rr < 0.5 ? 0.78 + 0.22 * Math.min(1, y / Math.max(1, y0)) : 0.62 + 0.25 * fy + 0.2 * fr; col[i * 3] = col[i * 3 + 1] = col[i * 3 + 2] = Math.min(1.05, ao); }
       g.setAttribute('color', new THREE.BufferAttribute(col, 3)); return g;
     };
-    const jag = (g, amt, rr) => { const p = g.attributes.position; for (let i = 0; i < p.count; i++) { const f = 1 + (rr() - 0.5) * amt; p.setX(i, p.getX(i) * f); p.setZ(i, p.getZ(i) * f); p.setY(i, p.getY(i) + (rr() - 0.5) * amt * 0.6); } g.computeVertexNormals(); return g; };
+    // Verbeulen: Ecken an derselben Stelle (Nachbardreiecke) wandern gemeinsam, sonst reißt die Krone auf und der Himmel scheint als weißer Strich durch
+    const jag = (g, amt, rr) => { const p = g.attributes.position, seen = new Map();
+      for (let i = 0; i < p.count; i++) { const X = p.getX(i), Y = p.getY(i), Z = p.getZ(i), k = Math.round(X * 500) + ',' + Math.round(Y * 500) + ',' + Math.round(Z * 500);
+        let d = seen.get(k); if (!d) seen.set(k, d = [1 + (rr() - 0.5) * amt, (rr() - 0.5) * amt * 0.6]);
+        p.setXYZ(i, X * d[0], Y + d[1], Z * d[0]); }
+      g.computeVertexNormals(); return g; };
     const rr = Track.mulberry(5);
 
     // ---------- Baumarten ----------
@@ -1703,13 +1722,26 @@ const World = (() => {
       for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = (p.getY(i) - cy) * sy + 0.35, z = p.getZ(i), L = Math.hypot(x, y, z) || 1; n.setXYZ(i, x / L, y / L, z / L); } return g; };
     // Nadelbaum-Etage: sternförmiger Rand mit hängenden Astspitzen
     const layer = (y, r, h, seg = 14) => {
-      const c = new THREE.ConeGeometry(r, h, seg, 1, true), p = c.attributes.position;
+      const c = new THREE.ConeGeometry(r, h, seg, 1, true), p = c.attributes.position, uv = c.attributes.uv, wob = Array.from({ length: seg }, () => rr());
+      const u0 = rr(); for (let i = 0; i < uv.count; i++) uv.setX(i, uv.getX(i) * (r > 1.4 ? 4 : r > 0.8 ? 3 : 2) + u0);   // Nadeln und Schnee nicht in die Breite gezogen, jede Etage anders
       for (let i = 0; i < p.count; i++) { const py = p.getY(i); if (py > -h / 2 + 1e-3) continue;
-        const a = Math.atan2(p.getZ(i), p.getX(i)), j = Math.round((a + Math.PI) / (2 * Math.PI) * seg) % 2, k = j ? 0.7 : 1.0 + (rr() - 0.5) * 0.12;
+        const a = Math.atan2(p.getZ(i), p.getX(i)), q = Math.round((a + Math.PI) / (2 * Math.PI) * seg) % seg, j = q % 2, k = j ? 0.7 : 1.0 + (wob[q] - 0.5) * 0.12;   // je Ecke ein Wert, damit die Naht geschlossen bleibt
         p.setX(i, p.getX(i) * k); p.setZ(i, p.getZ(i) * k); p.setY(i, py - (j ? 0 : h * 0.16)); }
       c.translate(0, y + h / 2, 0); return c;
     };
-    const blob = (x, y, z, s, sy = 1, det = 1, jg = 0.16) => { const g = new THREE.IcosahedronGeometry(s, det); g.scale(1, sy, 1); jag(g, jg, rr); g.translate(x, y, z); return g; };
+    const blob = (x, y, z, s, sy = 1, det = 1, jg = 0.26) => { const g = new THREE.IcosahedronGeometry(s, det); g.scale(1, sy, 1); jag(g, jg, rr); g.translate(x, y, z); return g; };
+    // Laubbüschel: kleine Blattflächen, die aus der Kugel herausstehen; der Umriss wird locker statt rund (nur nahe Bäume)
+    const tufts = (x, y, z, s, sy, n) => {
+      const P = [], N = [], U = [];
+      for (let i = 0; i < n; i++) {
+        const v = 1 - 2 * (i + 0.5) / n, a = i * 2.39996 + rr() * 0.8, h = Math.sqrt(1 - v * v), dx = h * Math.cos(a), dz = h * Math.sin(a), w = s * (0.17 + rr() * 0.13), l = s * (1.02 + rr() * 0.16), b = s * 0.84, c1 = 0.35 + rr() * 0.4, c2 = 0.2 + rr() * 0.4, t = rr() * 6.28;
+        const e1 = new THREE.Vector3(-dz, 0, dx).normalize(), e2 = new THREE.Vector3(dx, v, dz).cross(e1), e = e1.multiplyScalar(Math.cos(t) * w).addScaledVector(e2, Math.sin(t) * w);
+        const at3 = (d, k) => [x + dx * d + e.x * k, y + (v * d + e.y * k) * sy, z + dz * d + e.z * k], u = rr(), q = rr() * 0.5 + 0.2;   // stumpfes Blatt: unten breit, oben schief abgerundet
+        const A = at3(b, -1), B = at3(b, 1), C = at3(l, c1), D = at3(l * (0.93 + rr() * 0.06), -c2 - 0.2), ua = [u, q], ub = [u + 0.14, q], uc = [u + 0.1, q + 0.16], ud = [u + 0.03, q + 0.14];
+        P.push(...A, ...B, ...C, ...A, ...C, ...D, ...C, ...B, ...A, ...D, ...C, ...A); U.push(...ua, ...ub, ...uc, ...ua, ...uc, ...ud, ...uc, ...ub, ...ua, ...ud, ...uc, ...ua); for (let k = 0; k < 12; k++) N.push(dx, v, dz);
+      }
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); return g;
+    };
     // kahler Laubbaum im Winter: Stamm (Rinde), Äste und bereifte Zweige; lo = wenige, dickere Äste für die Ferne
     const bareParts = lo => {
       const r3 = Track.mulberry(77), P = [[new THREE.CylinderGeometry(0.04, 0.17, 9.2, lo ? 4 : 6, 1, true).translate(0, 4.6, 0), 0]], n = lo ? 9 : 17;
@@ -1729,26 +1761,26 @@ const World = (() => {
         for (const [y, r, h] of [[1.3, 2.6, 2.6], [2.8, 2.3, 2.5], [4.2, 1.95, 2.4], [5.6, 1.6, 2.3], [7.0, 1.2, 2.1], [8.3, 0.85, 1.9], [9.5, 0.5, 1.6]]) parts.push([layer(y, r, h, 12), 1]);
         y0 = 1.3; y1 = 11.1; rM = 2.6; cy = 5.5; }
       else if (k === 'pine') { parts = [[new THREE.CylinderGeometry(0.12, 0.24, 12.5, 6, 1, true).translate(0, 6.25, 0), 0], [new THREE.CylinderGeometry(0.04, 0.07, 2.2, 4, 1, true).translate(0, 1.1, 0).rotateZ(0.9).translate(0.2, 9.6, 0), 0]];
-        for (const [x, y, z, sc] of [[0, 12.1, 0, 2.1], [1.3, 11.1, 0.4, 1.5], [-1.2, 11.3, -0.5, 1.6], [0.3, 13.2, -0.4, 1.35], [-0.4, 11.9, 1.1, 1.2]]) parts.push([blob(x, y, z, sc, 0.6), 1]);
+        for (const [x, y, z, sc] of [[0, 12.1, 0, 2.1], [1.3, 11.1, 0.4, 1.5], [-1.2, 11.3, -0.5, 1.6], [0.3, 13.2, -0.4, 1.35], [-0.4, 11.9, 1.1, 1.2]]) parts.push([blob(x, y, z, sc, 0.6), 1], [tufts(x, y, z, sc, 0.6, 26), 1]);
         y0 = 10; y1 = 14; rM = 2.4; cy = 11.8; }
       else if (k === 'pineG') { parts = [[new THREE.CylinderGeometry(0.16, 0.3, 7.5, 6, 1, true).translate(0, 3.75, 0), 0]];
-        for (const [x, y, z, sc] of [[0, 7.7, 0, 3.0], [2.2, 7.2, 0.8, 2.1], [-2.0, 7.3, -0.9, 2.2], [0.5, 7.5, 2.2, 1.9], [-0.6, 7.4, -2.2, 1.9]]) parts.push([blob(x, y, z, sc, 0.4), 1]);
+        for (const [x, y, z, sc] of [[0, 7.7, 0, 3.0], [2.2, 7.2, 0.8, 2.1], [-2.0, 7.3, -0.9, 2.2], [0.5, 7.5, 2.2, 1.9], [-0.6, 7.4, -2.2, 1.9]]) parts.push([blob(x, y, z, sc, 0.4), 1], [tufts(x, y, z, sc, 0.4, 26), 1]);
         y0 = 6.4; y1 = 8.6; rM = 4.2; cy = 7.0; }
       else if (k === 'beech') { parts = [[new THREE.CylinderGeometry(0.16, 0.3, 6.5, 6, 1, true).translate(0, 3.25, 0), 0]];
-        for (const [x, y, z, sc] of [[0, 7.3, 0, 2.7], [1.5, 6.3, 0.6, 1.9], [-1.4, 6.5, -0.7, 2.0], [0.4, 8.6, -0.3, 1.7], [-0.3, 6.0, 1.3, 1.6]]) parts.push([blob(x, y, z, sc, 0.95), 1]);
+        for (const [x, y, z, sc] of [[0, 7.3, 0, 2.7], [1.5, 6.3, 0.6, 1.9], [-1.4, 6.5, -0.7, 2.0], [0.4, 8.6, -0.3, 1.7], [-0.3, 6.0, 1.3, 1.6]]) parts.push([blob(x, y, z, sc, 0.95), 1], [tufts(x, y, z, sc, 0.95, 26), 1]);
         y0 = 4.4; y1 = 9.8; rM = 2.8; cy = 7.0; }
       else if (k === 'birch') { parts = [[new THREE.CylinderGeometry(0.08, 0.15, 9, 6, 1, true).translate(0, 4.5, 0), 0]];
-        for (const [x, y, z, sc] of [[0, 8, 0, 1.45], [0.7, 6.8, 0.3, 1.1], [-0.6, 7.2, -0.4, 1.15], [0, 9.2, 0, 0.9], [0.3, 5.9, -0.5, 0.8]]) parts.push([blob(x, y, z, sc, 1.3), 1]);
+        for (const [x, y, z, sc] of [[0, 8, 0, 1.45], [0.7, 6.8, 0.3, 1.1], [-0.6, 7.2, -0.4, 1.15], [0, 9.2, 0, 0.9], [0.3, 5.9, -0.5, 0.8]]) parts.push([blob(x, y, z, sc, 1.3), 1], [tufts(x, y, z, sc, 1.3, 26), 1]);
         y0 = 5.8; y1 = 9.8; rM = 1.6; cy = 7.6; }
       else if (k === 'acacia') { parts = [[new THREE.CylinderGeometry(0.12, 0.22, 4.6, 6, 1, true).translate(0, 2.3, 0).rotateZ(0.08), 0], [new THREE.CylinderGeometry(0.07, 0.1, 2.4, 4, 1, true).translate(0, 1.2, 0).rotateZ(0.7).translate(0.1, 3.6, 0), 0], [new THREE.CylinderGeometry(0.07, 0.1, 2.4, 4, 1, true).translate(0, 1.2, 0).rotateZ(-0.6).translate(0.1, 3.4, 0), 0]];
-        for (const [x, y, z, sc] of [[0, 5.2, 0, 3.3], [2.4, 5.0, 0.6, 2.3], [-2.3, 5.1, -0.5, 2.4], [0.3, 5.3, 2.3, 2.0], [-0.4, 5.2, -2.3, 2.1]]) parts.push([blob(x, y, z, sc, 0.22, 1, 0.12), 1]);
+        for (const [x, y, z, sc] of [[0, 5.2, 0, 3.3], [2.4, 5.0, 0.6, 2.3], [-2.3, 5.1, -0.5, 2.4], [0.3, 5.3, 2.3, 2.0], [-0.4, 5.2, -2.3, 2.1]]) parts.push([blob(x, y, z, sc, 0.22, 1, 0.12), 1], [tufts(x, y, z, sc, 0.22, 26), 1]);
         y0 = 4.6; y1 = 6.0; rM = 4.6; cy = 4.6; }
       else if (k === 'bare') { parts = bareParts(false); y0 = 3; y1 = 9.4; rM = 2.4; cy = 5.5; }
       else if (k === 'bush') { parts = [];
-        for (const [x, y, z, sc] of [[0, 0.8, 0, 1.1], [0.7, 0.6, 0.3, 0.8], [-0.6, 0.6, -0.4, 0.85], [0.1, 1.2, -0.2, 0.7]]) parts.push([blob(x, y, z, sc, 0.75), 1]);
+        for (const [x, y, z, sc] of [[0, 0.8, 0, 1.1], [0.7, 0.6, 0.3, 0.8], [-0.6, 0.6, -0.4, 0.85], [0.1, 1.2, -0.2, 0.7]]) parts.push([blob(x, y, z, sc, 0.75), 1], [tufts(x, y, z, sc, 0.75, 26), 1]);
         parts.push([new THREE.CylinderGeometry(0.03, 0.05, 0.6, 4, 1, true).translate(0, 0.3, 0), 0]); y0 = 0.2; y1 = 1.8; rM = 1.4; cy = 0.5; }
       else if (k === 'olive') { parts = [[new THREE.CylinderGeometry(0.16, 0.3, 2.8, 6, 1, true).translate(0, 1.4, 0).rotateZ(0.12), 0], [new THREE.CylinderGeometry(0.09, 0.14, 1.8, 5, 1, true).translate(0, 0.9, 0).rotateZ(-0.5).translate(0.2, 2.2, 0), 0]];
-        for (const [x, y, z, sc] of [[0, 3.6, 0, 1.9], [1.2, 3.2, 0.5, 1.4], [-1.1, 3.3, -0.5, 1.5], [0.2, 4.4, -0.2, 1.3], [-0.4, 3.1, 1.1, 1.2]]) parts.push([blob(x, y, z, sc, 0.72), 1]);
+        for (const [x, y, z, sc] of [[0, 3.6, 0, 1.9], [1.2, 3.2, 0.5, 1.4], [-1.1, 3.3, -0.5, 1.5], [0.2, 4.4, -0.2, 1.3], [-0.4, 3.1, 1.1, 1.2]]) parts.push([blob(x, y, z, sc, 0.72), 1], [tufts(x, y, z, sc, 0.72, 26), 1]);
         y0 = 2.2; y1 = 5.4; rM = 2.4; cy = 3.5; }
       else if (k === 'cypress') { parts = [[new THREE.CylinderGeometry(0.08, 0.16, 2, 5, 1, true).translate(0, 1, 0), 0]];
         { const g = new THREE.CylinderGeometry(0.15, 1.05, 10.5, 10, 6, false); const p = g.attributes.position; for (let i = 0; i < p.count; i++) { const y = p.getY(i) / 10.5 + 0.5, bulge = Math.sin(Math.PI * Math.min(1, y * 1.3)) * 0.35; p.setX(i, p.getX(i) * (1 + bulge)); p.setZ(i, p.getZ(i) * (1 + bulge)); } g.translate(0, 6.2, 0); jag(g, 0.1, rr); parts.push([g, 1]); } y0 = 1; y1 = 11.5; rM = 1.2; cy = 6.2; }
@@ -2135,23 +2167,33 @@ const World = (() => {
       const lake = new THREE.Mesh(new THREE.PlaneGeometry(bd.maxx - bd.minx + 900, bd.maxz - bd.minz + 900).rotateX(-Math.PI / 2), lakeM);
       lake.position.set((bd.minx + bd.maxx) / 2, lakeLv, (bd.minz + bd.maxz) / 2); scene.add(lake); W.lake = lake; W.lakeMat = lakeM;
     }
-    // Berge am Horizont: Ring um den Ursprung, wandert mit der Kamera mit (liegt so immer innerhalb der Sichtweite)
+    // Berge am Horizont: Ring um die Kamera (liegt so immer innerhalb der Sichtweite). Hänge mit Relief, Licht- und Schattenseite, Schnee nach Höhe; der Fuß geht ganz in den Dunst über.
     if (TH.mountains) {
-      const rad = 1750, N = 240;
       let my = 0; for (let i = 0; i < T.n; i += 20) my += T.y[i]; my /= Math.ceil(T.n / 20);
-      const pos = [], col = [], idx = [], mn = Track.makeNoise(77 + (opt.seed || 0)), base = new THREE.Color(TH.mountains).multiplyScalar(opt.night ? 0 : 1).addScalar(opt.night ? 0.012 : 0), fogc = opt.night ? new THREE.Color(0x05070c) : new THREE.Color(opt.fog || 0xaabbcc), snowC = new THREE.Color(0xf2f4f8);
-      for (let k = 0; k <= N; k++) {
-        const a = k / N * Math.PI * 2, u = k / N * 40;
-        // nahtlos: am Ende des Rings in den Anfang überblenden, sonst entsteht eine senkrechte Kante (sichtbarer "Block")
-        const rf = v => mn(v * 0.18, 1.3) * 0.75 + mn(v * 0.55, 4.1) * 0.35 + Math.abs(mn(v * 1.7, 7.7)) * 0.22, tb = k / N;
-        const ridge = Math.max(0, rf(u) * (1 - tb) + rf(u - 40) * tb + 0.32);
-        const h = 70 + 300 * ridge * (TH.hills > 1.5 ? 1.35 : 0.75);
-        const x = Math.cos(a) * rad, z = Math.sin(a) * rad;
-        pos.push(x, -120, z, x, h * 0.45, z, x, h, z);
-        const c0 = fogc.clone(), c1 = base.clone().lerp(fogc, opt.night ? 0 : 0.62), c2 = (h > 300 && opt.themeKey !== 'kenya' && !opt.night ? snowC.clone() : base.clone().multiplyScalar(1.08)).lerp(fogc, 0.42);
-        col.push(c0.r, c0.g, c0.b, c1.r, c1.g, c1.b, c2.r, c2.g, c2.b);
-        if (k < N) { const b0 = k * 3; idx.push(b0, b0 + 3, b0 + 1, b0 + 1, b0 + 3, b0 + 4, b0 + 1, b0 + 4, b0 + 2, b0 + 2, b0 + 4, b0 + 5); }
-      }
+      const N = 360, mn = Track.makeNoise(77 + (opt.seed || 0)), ngt = opt.night, base = new THREE.Color(TH.mountains), fogc = ngt ? new THREE.Color(0x05070c) : new THREE.Color(opt.fog || 0xaabbcc), white = new THREE.Color(0xf2f4f8), sk = opt.themeKey === 'kenya' ? 9 : TH.ground === 'alpine' ? 0.12 : 0.8;
+      const sd = (opt.sun || new THREE.Vector3(0.5, 0.6, 0.4)).clone(); sd.y = Math.max(0.25, sd.y); sd.normalize();
+      const pos = [], col = [], idx = [], c = new THREE.Color(), ss = THREE.MathUtils.smoothstep, amp = 300 * (TH.hills > 1.5 ? 1.35 : 0.75);
+      // Kette: r0 Fuß, r1 Grat; Rauschen auf der Kreisebene abgetastet, dadurch ohne Naht
+      const chain = (r0, r1, M, off, hk, haze) => {
+        const P = (k, t) => { const a = (k % N) / N * Math.PI * 2, r = r0 + (r1 - r0) * t, x = Math.cos(a) * r, z = Math.sin(a) * r, X = Math.cos(a) + off, Z = Math.sin(a) - off;
+          const rg = Math.max(0, mn(X * 1.15, Z * 1.15) * 0.75 + mn(X * 3.5, Z * 3.5) * 0.35 + Math.abs(mn(X * 10.8, Z * 10.8)) * 0.22 + 0.32), h = (70 + amp * rg) * hk;
+          const w = 1 - Math.abs(mn(x * 0.0062 + off, z * 0.0062)) * 1.6, w2 = 1 - Math.abs(mn(x * 0.017, z * 0.017 + off)) * 1.6;   // Rippen und Rinnen
+          return [x, -120 + (h + 120) * Math.pow(t, 1.15) + (w - 0.45) * h * 0.34 * Math.sin(Math.PI * Math.min(1, t * 0.86)) + (w2 - 0.45) * h * 0.1 * t, z]; };
+        const G = []; for (let m = 0; m <= M; m++) { const R = []; for (let k = 0; k <= N; k++) R.push(P(k, m / M)); G.push(R); }
+        const b = pos.length / 3, A = new THREE.Vector3(), B = new THREE.Vector3(), top = 70 + amp * 0.9;
+        for (let m = 0; m <= M; m++) for (let k = 0; k <= N; k++) {
+          const q = G[m][k], l = G[m][(k + N - 1) % N], r = G[m][(k + 1) % N], u = G[Math.min(M, m + 1)][k], d = G[Math.max(0, m - 1)][k];
+          A.set(r[0] - l[0], r[1] - l[1], r[2] - l[2]); B.set(u[0] - d[0], u[1] - d[1], u[2] - d[2]); A.cross(B).normalize(); if (A.y < 0) A.negate();
+          const lit = 0.62 + 0.46 * Math.max(0, A.dot(sd)), e = q[1] / top, sn = ss(e + mn(q[0] * 0.011, q[2] * 0.011) * 0.22 + (A.y - 0.6) * 0.5, sk, sk + 0.3);
+          c.copy(base).multiplyScalar(0.86).lerp(white, sn); c.r *= lit * 1.0; c.g *= lit * 1.01; c.b *= Math.min(1.1, lit * 1.04 + 0.03);
+          if (ngt) c.setRGB(0.012, 0.012, 0.014);
+          c.lerp(fogc, Math.min(1, haze + (1 - haze) * (1 - ss(q[1], 5, 0.62 * top))));
+          pos.push(q[0], q[1], q[2]); col.push(c.r, c.g, c.b);
+        }
+        for (let m = M - 1; m >= 0; m--) for (let k = 0; k < N; k++) { const a = b + m * (N + 1) + k, e = a + N + 1; idx.push(a, a + 1, e, e, a + 1, e + 1); }   // von hinten nach vorn: der Ring schreibt keine Tiefe
+      };
+      chain(1850, 1950, 3, 2.7, 1.35, 0.66);
+      chain(1350, 1750, 12, 0, 1, 0.34);
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx);
       const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, fog: false, side: THREE.DoubleSide, depthWrite: false })); m.frustumCulled = false; m.renderOrder = -1; m.userData.y = my - 20; m.position.y = my - 20; scene.add(m); W.mountains = m;
     }
@@ -2291,12 +2333,12 @@ const $ = s => document.querySelector(s);
 const $$ = s => document.querySelectorAll(s);
 const clamp = (x, a, b) => x < a ? a : x > b ? b : x;
 const lerp = (a, b, t) => a + (b - a) * t;
-const VERSION = 'v14.25';
+const VERSION = 'v14.27';
 const isTouch = matchMedia('(pointer:coarse)').matches || 'ontouchstart' in window;
 if (isTouch) document.body.classList.add('istouch');
 
 // ---------- Einstellungen ----------
-const DEF = { gfx: 'high', ctrl: 'touch', invert: false, horizon: true, sens: 1, aid: 0.35, abs: true, car: 'audi', stage: 'ce4', voice: true, volVoice: 1, volEngine: 0.8, volFx: 0.8, volMusic: 0.25, voiceG: 'w', fps: 0, tiltZero: 0, btn: {}, btnScale: 1, cam: 0, name: 'R. NEMEC' };
+const DEF = { gfx: 'high', ctrl: 'touch', invert: false, horizon: true, sens: 1, aid: 0.35, abs: true, car: 'audi', stage: 'ce4', voice: true, volVoice: 1, volEngine: 0.8, volFx: 0.8, volMusic: 0.25, voiceG: 'w', fps: 0, crt: 0, tiltZero: 0, btn: {}, btnScale: 1, cam: 0, name: 'R. NEMEC' };
 let S = { ...DEF }; try { Object.assign(S, JSON.parse(localStorage.getItem('rally.s') || '{}')); } catch (e) { }
 if (!S.v101) { S.v101 = 1; S.cam = 0; }   // einmalig: Verfolger-Kamera als Start
 if (!S.v10) { S.v10 = 1; S.fps = 0; S.tiltZero = 0; }
@@ -2313,6 +2355,16 @@ const fmtD = d => (d >= 0 ? '+' : '−') + Math.abs(d).toFixed(2);
 const setLoad = (p, t) => { $('#loadBar i').style.width = (p * 100) + '%'; if (t) $('#loadTxt').textContent = t; };
 // Ein Bild abwarten (Ladebalken zeichnen lassen); im Hintergrund zeichnet der Browser nicht, dann nach kurzer Zeit trotzdem weiterladen
 const frame = () => new Promise(r => { let done = false; const f = () => { if (!done) { done = true; r(); } }; requestAnimationFrame(f); setTimeout(f, 150); });
+
+// ---------- PS1-Modus ----------
+// Ecken rasten auf ganze Bildpunkte ein (die Konsole kannte keine Bruchteile, daher das typische Zittern), Texturen grob und ungefiltert. Muss vor dem ersten Shader feststehen, deshalb lädt der Wechsel neu.
+const PS1 = S.crt === 1;
+if (PS1) {
+  const C = THREE.ShaderChunk;
+  C.project_vertex += `\n#ifndef NOSNAP\n  if (projectionMatrix[3][3] == 0.0 && gl_Position.w > 0.3) { vec2 pg = vec2(${(120 * innerWidth / innerHeight).toFixed(1)}, 120.0); gl_Position.xy = floor(gl_Position.xy / gl_Position.w * pg + 0.5) / pg * gl_Position.w; }\n#endif\n`;
+  C.map_fragment = C.map_fragment.replace('texture2D( map, vMapUv )', 'textureGrad( map, (floor(vMapUv * pxN) + 0.5) / pxN, dFdx(vMapUv), dFdy(vMapUv) )').replace('#ifdef USE_MAP', '#ifdef USE_MAP\n  vec2 pxN = vec2(textureSize(map, 0)); pxN = max(vec2(8.0), floor(pxN * (pxN.x > 500.0 ? 0.375 : 0.25)));');
+}
+const HQCAR = S.gfx !== 'low' && !PS1;
 
 // ---------- Renderer ----------
 const canvas = $('#gl');
@@ -2395,7 +2447,7 @@ function applyLight(key) {
   // Bodenlicht je Land (Schnee wirft viel Licht zurück)
   const gC = new THREE.Color(L.hemiG); if (TH.ground === 'snow') gC.lerp(new THREE.Color(0x9aa8bc), 0.7); else if (TH.ground === 'savanna' || TH.ground === 'dry') gC.lerp(new THREE.Color(0x7a5a3a), 0.4);
   hemi.groundColor.copy(gC);
-  FOGC.setHex(L.fog); if (key === 'dusk' && (TH.ground === 'alpine' || TH.ground === 'snow')) FOGC.setHex(0xc0a0a4); scene.fog.color.copy(FOGC); scene.fog.density = (S.gfx === 'low' ? 1.2 : 1) * L.fogD;
+  FOGC.setHex(L.fog); if (key === 'dusk' && (TH.ground === 'alpine' || TH.ground === 'snow')) FOGC.setHex(0xc0a0a4); scene.fog.color.copy(FOGC); scene.fog.density = (PS1 ? 1.45 : S.gfx === 'low' ? 1.2 : 1) * L.fogD;
   renderer.toneMappingExposure = L.exp; if (BLOOM) { BLOOM.strength = L.night ? 0.12 : 0.24; BLOOM.threshold = L.night ? 0.97 : 0.92; }
   // Nachts in offenen Landschaften (Berge, Savanne): Umgebung deutlich dunkler, Hintergrund nur als Silhouette
   if (NIGHT && ['monte', 'kenya', 'greece'].includes(STG && STG.theme)) { const th = STG.theme, f = th === 'monte' ? 0.32 : th === 'kenya' ? 2.2 : 0.63; sun.intensity *= f; hemi.intensity *= th === 'kenya' ? 1.9 : f + 0.03; FOGC.multiplyScalar(th === 'monte' ? 0.3 : th === 'kenya' ? 0.8 : 0.5); scene.fog.color.copy(FOGC); scene.fog.density *= th === 'monte' ? 1.45 : 1.1; for (const ns of [nightSky, nightSky2]) ns.material.uniforms.uDark.value = 0.55; }
@@ -2681,18 +2733,89 @@ function setupPost() {
   composer.addPass(bloom); BLOOM = bloom;
   gradePass = new ShaderPass(GradeShader); composer.addPass(gradePass); gradePass.uniforms.tDirt.value = dirtTex();
 }
+// ---------- Röhrenfernseher (Einstellung): Spiel in alter Auflösung rechnen, auf eine gewölbte Bildröhre ziehen ----------
+// S.crt: 0 aus, 2 = PS2 (rund 450 Zeilen), 1 = PS1 (rund 240 Zeilen, 15-Bit-Farben mit Raster). Zeilen und Lochmaske liegen als eigene Ebene über allem, also auch über Menü und Anzeigen.
+const CRT = {
+  on: false, w: 0, h: 0, pr: 1, tex: null, sc: null, cam: null, mat: null,
+  setup() {
+    this.on = S.crt === 1 || S.crt === 2; document.body.classList.toggle('crt', this.on); document.body.classList.toggle('ps1', S.crt === 1);
+    if (!this.on) { if (this.tex) { this.tex.dispose(); this.tex = null; } return; }
+    this.pr = Math.min(window.devicePixelRatio || 1, 2);
+    const H = Math.floor(innerHeight * this.pr), W = Math.floor(innerWidth * this.pr), rows = Math.max(S.crt === 1 ? 3 : 2, Math.round(H / (S.crt === 1 ? 240 : 450)));   // ganze Bildpunkte je Zeile, sonst flimmert das Zeilenmuster
+    this.h = Math.min(H, Math.ceil(H / rows)); this.w = Math.min(W, Math.ceil(W / rows));
+    if (this.tex) this.tex.dispose();
+    this.tex = new THREE.FramebufferTexture(this.w, this.h); this.tex.minFilter = this.tex.magFilter = THREE.LinearFilter;
+    if (!this.mat) {
+      this.mat = new THREE.ShaderMaterial({
+        depthTest: false, depthWrite: false, toneMapped: false,
+        uniforms: { tD: { value: null }, uR: { value: new THREE.Vector2() }, uT: { value: 0 }, uP1: { value: 0 } },
+        vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+        fragmentShader: `uniform sampler2D tD; uniform vec2 uR; uniform float uT, uP1; varying vec2 vUv;
+          float bay(vec2 p){ vec2 a = mod(floor(p), 2.0), b = mod(floor(p * 0.5), 2.0); return (4.0 * mod(a.x * 2.0 + a.y * 3.0, 4.0) + mod(b.x * 2.0 + b.y * 3.0, 4.0)) / 16.0; }
+          vec3 px(vec2 u){   // ein Bildpunkt der Konsole; PS1: 32 Stufen je Farbe, dazwischen das typische Punktraster
+            vec3 c = texture2D(tD, (floor(u * uR) + 0.5) / uR).rgb;
+            return uP1 > 0.5 ? floor(c * 31.0 + bay(u * uR)) / 31.0 : c; }
+          void main(){
+            vec2 c = vUv * 2.0 - 1.0; c *= 1.0 + 0.028 * c.yx * c.yx; vec2 u = c * 0.5 + 0.5;   // Wölbung
+            vec2 q = u * uR - 0.5, f = fract(q), t = 1.0 / uR; vec2 g = (floor(q) + 0.5) * t;
+            float k = uP1 > 0.5 ? smoothstep(0.3, 0.7, f.x) : smoothstep(0.12, 0.88, f.x), v = smoothstep(0.3, 0.7, f.y);   // quer weich wie über Antennenkabel, senkrecht fast scharf
+            vec3 a = mix(mix(px(g), px(g + vec2(t.x, 0.0)), k), mix(px(g + vec2(0.0, t.y)), px(g + t), k), v);
+            vec3 b = texture2D(tD, u - vec2(t.x * 1.3, 0.0)).rgb, d = texture2D(tD, u + vec2(t.x * 1.3, 0.0)).rgb;
+            float la = dot(a, vec3(0.299, 0.587, 0.114)); vec3 m = (a + b + d) / 3.0; float lm = dot(m, vec3(0.299, 0.587, 0.114));
+            vec3 col = mix(a, vec3(la) + (m - lm), uP1 > 0.5 ? 0.4 : 0.65);   // Farbe läuft breiter als die Helligkeit
+            col += max((b + d) * 0.5 - 0.6, 0.0) * 0.12;   // helle Stellen strahlen aus
+            col *= 1.16 + 0.02 * sin(u.y * 5.0 - uT * 1.6);   // gleicht die dunklen Zeilen aus; ganz schwacher, langsam wandernder Balken
+            col += (fract(sin(dot(floor(u * uR) + fract(uT) * 61.0, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) * 0.022;
+            vec2 e = smoothstep(vec2(0.0), 3.0 * t, u) * smoothstep(vec2(0.0), 3.0 * t, 1.0 - u);
+            gl_FragColor = vec4(max(col, 0.0) * e.x * e.y, 1.0); }` });
+      this.sc = new THREE.Scene(); this.cam = new THREE.Camera(); const m = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.mat); m.frustumCulled = false; this.sc.add(m);
+    }
+    const mu = this.mat.uniforms; mu.tD.value = this.tex; mu.uR.value.set(this.w, this.h); mu.uP1.value = S.crt === 1 ? 1 : 0;
+    // Glas: Zeilen, Lochmaske, runde dunkle Ecken, leichter Glanz
+    const c = $('#crt'), x = c.getContext('2d'); c.width = W; c.height = H; x.clearRect(0, 0, W, H);
+    const tile = document.createElement('canvas'); tile.width = 3; tile.height = rows; const y = tile.getContext('2d');
+    y.fillStyle = `rgba(0,0,0,${rows > 2 ? 0.34 : 0.26})`; y.fillRect(0, rows - 1, 3, 1); if (rows > 4) { y.fillStyle = 'rgba(0,0,0,.16)'; y.fillRect(0, 0, 3, 1); y.fillRect(0, rows - 2, 3, 1); }
+    ['rgba(255,0,0,.05)', 'rgba(0,255,0,.04)', 'rgba(0,0,255,.06)'].forEach((k, i) => { y.fillStyle = k; y.fillRect(i, 0, 1, rows); });
+    x.fillStyle = x.createPattern(tile, 'repeat'); x.fillRect(0, 0, W, H);
+    let g = x.createRadialGradient(W / 2, H / 2, H * 0.55, W / 2, H / 2, Math.hypot(W, H) * 0.54); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,.42)'); x.fillStyle = g; x.fillRect(0, 0, W, H);
+    g = x.createLinearGradient(0, 0, W * 0.35, H * 0.8); g.addColorStop(0, 'rgba(255,255,255,.055)'); g.addColorStop(0.6, 'rgba(255,255,255,0)'); x.fillStyle = g; x.fillRect(0, 0, W, H);
+    const R = H * 0.075, B = H * 0.006; x.fillStyle = '#040405'; x.beginPath(); x.rect(0, 0, W, H); x.roundRect ? x.roundRect(B, B, W - 2 * B, H - 2 * B, R) : x.rect(B, B, W - 2 * B, H - 2 * B); x.fill('evenodd');
+  },
+  // Bild klein in die Ecke der Leinwand rechnen, als Textur abgreifen, dann über die ganze Fläche ziehen
+  draw(fn, dt) {
+    if (!this.on) return fn();
+    if (PS1 && composer) { const gu = gradePass.uniforms; SSR.enabled = AO.enabled = RAYS.enabled = BLOOM.enabled = false; gu.uAO.value = gu.uAA.value = gu.uSharp.value = gu.uCA.value = gu.uRays.value = gu.uSunOn.value = gu.uBlur.value = gu.uLines.value = 0; }   // kein Leuchten, keine Spiegelung, keine Kantenglättung: gab es dort nicht
+    renderer.setViewport(0, 0, (this.w + 0.01) / this.pr, (this.h + 0.01) / this.pr); fn();
+    renderer.setRenderTarget(null); renderer.copyFramebufferToTexture(CRT0, this.tex);
+    renderer.setViewport(0, 0, innerWidth, innerHeight); this.mat.uniforms.uT.value = (this.mat.uniforms.uT.value + dt) % 1000;
+    renderer.render(this.sc, this.cam);
+  },
+};
+const CRT0 = new THREE.Vector2(0, 0);
 function resize() {
+  CRT.setup();
+  if (CRT.on) {
+    renderer.setPixelRatio(CRT.pr); renderer.setSize(innerWidth, innerHeight, false);
+    camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
+    if (composer) { composer.setPixelRatio(1); composer.setSize(CRT.w, CRT.h); fitDepth(); }
+    if (gradePass) { const gu = gradePass.uniforms; gu.uAspect.value = innerWidth / innerHeight; gu.uTexel.value.set(1 / CRT.w, 1 / CRT.h); }
+    pauseDrawn = 0; return;
+  }
   renderer.setPixelRatio(DPR()); renderer.setSize(innerWidth, innerHeight, false);
   camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
-  if (composer) { composer.setPixelRatio(DPR()); composer.setSize(innerWidth, innerHeight); }
+  if (composer) { composer.setPixelRatio(DPR()); composer.setSize(innerWidth, innerHeight); fitDepth(); }
   if (gradePass) { const gu = gradePass.uniforms; gu.uAspect.value = innerWidth / innerHeight; gu.uTexel.value.set(1 / (innerWidth * DPR()), 1 / (innerHeight * DPR())); }
   pauseDrawn = 0;
+}
+// Tiefentextur sofort auf die Puffergröße bringen: Das Vorwärmen liest sie, bevor der Puffer angelegt ist. Mit der Fenstergröße angelegt, passte sie auf Handys (Skalierung ungleich 1) nicht, das 3D-Bild blieb schwarz.
+function fitDepth() {
+  if (composer) for (const rt of [composer.renderTarget1, composer.renderTarget2]) { const d = rt.depthTexture; if (d && (d.image.width !== rt.width || d.image.height !== rt.height)) { d.dispose(); d.image.width = rt.width; d.image.height = rt.height; d.needsUpdate = true; } }
 }
 addEventListener('resize', resize);
 // Automatische Auflösung: fällt die Bildrate, wird die Renderauflösung leicht gesenkt (und wieder angehoben)
 const DYN = { t: 0, n: 0, acc: 0, cool: 0 };
 function dynRes(dt) {
-  if (S.gfx === 'low') return;
+  if (S.gfx === 'low' || CRT.on) return;   // die Röhre hat eine feste, ohnehin kleine Auflösung
   DYN.acc += dt; DYN.n++; DYN.t += dt; DYN.cool -= dt; DYN.noUp = (DYN.noUp || 0) - dt;
   if (DYN.t < 1.2) return;
   const fps = DYN.n / DYN.acc; DYN.t = 0; DYN.n = 0; DYN.acc = 0;
@@ -2918,7 +3041,7 @@ async function loadCar(def, own) {
   let WR = 0.1, WX = 0.1; for (let k = ranges[2]; k < ranges[2] + ranges[3]; k++) { const v = idx[k] * 3; WR = Math.max(WR, Math.hypot(pos[v + 1], pos[v + 2])); WX = Math.max(WX, Math.abs(pos[v])); }   // Reifenradius und halbe Breite
   const mk = isBody => {
     // Karosserie mit Klarlack: der Grundlack selbst glänzt kaum (sonst liegt ein milchiger Plastikschimmer über allem), Himmel und Sonne spiegeln sich nur in der glatten Schicht darüber (auf "Schnell" ohne)
-    const m = isBody && S.gfx !== 'low' ? new THREE.MeshPhysicalMaterial({ map: dT, roughness: 0.62, metalness: 0, specularIntensity: 0.3, envMap, envMapIntensity: 0.9, clearcoat: 0.8, clearcoatRoughness: 0.1 })
+    const m = isBody && HQCAR ? new THREE.MeshPhysicalMaterial({ map: dT, roughness: 0.62, metalness: 0, specularIntensity: 0.3, envMap, envMapIntensity: 0.9, clearcoat: 0.8, clearcoatRoughness: 0.1 })
       : new THREE.MeshStandardMaterial({ map: dT, roughness: def.rough || 0.5, metalness: 0.05, envMap, envMapIntensity: 0.75 });
     m.onBeforeCompile = sh => {
       // unter Bäumen spiegelt sich weniger heller Himmel im Auto
@@ -2929,7 +3052,7 @@ async function loadCar(def, own) {
       if (isBody) sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n{ float bm = texture2D(brakeMap, vMapUv).r; totalEmissiveRadiance += vec3(3.2, 0.12, 0.05) * bm * uBrake + vec3(0.35, 0.0, 0.0) * bm * (1.0 - uHead); float hm = texture2D(brakeMap, vMapUv).g; float hl = smoothstep(0.08, 0.55, dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11))); totalEmissiveRadiance += uHeadC * hm * uHead * (0.2 + 0.8 * hl); }');
       Object.assign(sh.uniforms, { uCarD: own ? { value: 0.7 } : CARD, uTyreD: own ? { value: 0.8 } : TYRED, uCarDC: CARDC, uTSpin: own ? { value: 0 } : TSPIN, uCTree: CTREE, uWR: { value: WR }, uWW: { value: WX }, uHubY: { value: hubs[1] }, uHubZ: { value: new THREE.Vector2(hubs[2], hubs[8]) } });
       sh.vertexShader = 'varying vec3 vCP; varying vec3 vCN; varying vec3 vCW;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvCP = position; vCN = normal; vCW = (modelMatrix * vec4(position, 1.0)).xyz;');
-      sh.fragmentShader = (S.gfx !== 'low' ? '#define CAR_HQ\n' : '') + 'varying vec3 vCP; varying vec3 vCN; varying vec3 vCW; uniform float uCTree; uniform float uCarD, uTyreD, uTSpin, uWR, uWW, uHubY; uniform vec3 uCarDC; uniform vec2 uHubZ;\n' + CAR_NOISE + sh.fragmentShader
+      sh.fragmentShader = (HQCAR ? '#define CAR_HQ\n' : '') + 'varying vec3 vCP; varying vec3 vCN; varying vec3 vCW; uniform float uCTree; uniform float uCarD, uTyreD, uTSpin, uWR, uWW, uHubY; uniform vec3 uCarDC; uniform vec2 uHubZ;\n' + CAR_NOISE + sh.fragmentShader
         .replace('void main() {', 'void main() {\nfloat cDirt = 0.0, cArch = 0.0, cDark = 0.0, cWear = 0.5, cRim = 0.0;')
         .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(mix(roughnessFactor, 0.34, cRim), 0.95, max(cDirt, cArch));')
         .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor = mix(metalnessFactor, 0.65, cRim * (1.0 - cDirt));')
@@ -2967,7 +3090,7 @@ async function loadCar(def, own) {
       // Glanzlichter im Klarlack begrenzen: die Sonne (direkt und als Spiegelbild) überstrahlt sonst die halbe Motorhaube
       sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n#ifdef USE_CLEARCOAT\nclearcoatSpecularDirect = min( clearcoatSpecularDirect, vec3( 1.2 ) ); clearcoatSpecularIndirect = min( clearcoatSpecularIndirect, vec3( 0.6 ) );\n#endif');
     };
-    m.customProgramCacheKey = () => (isBody ? (def.tl && def.tl.fill ? 'carBodyF8' : 'carBody8') : 'carWheel5') + (S.gfx !== 'low' ? 'h' : 'l');
+    m.customProgramCacheKey = () => (isBody ? (def.tl && def.tl.fill ? 'carBodyF8' : 'carBody8') : 'carWheel5') + (HQCAR ? 'h' : 'l');
     return m;
   };
   const bodyMat = mk(true), wheelMat = mk(false);
@@ -4391,8 +4514,8 @@ function render(dt) {
     gu.uBlur.value = sf * 1.0; gu.uLines.value = sf; gu.uCA.value = 0.0012 + sf * 0.0016;
     gu.uVig.value = 0.38 + sf * 0.18;
     gu.uDirt.value = racing && S.cam < 2 ? DIRT.v : 0;
-    composer.render(dt);
-  } else renderer.render(scene, camera);
+    CRT.draw(() => composer.render(dt), dt);
+  } else CRT.draw(() => renderer.render(scene, camera), dt);
 }
 
 // Alles einmal beim Laden auf die Grafikkarte bringen (Shader übersetzen, Geometrie hochladen),
@@ -4440,6 +4563,7 @@ function buildShowroom() {
   const rim = new THREE.SpotLight(0x8fb6ff, 70, 30, 0.6, 0.6, 1.6); rim.position.set(-6, 5, -5); sc.add(rim); sc.add(rim.target);
   const top = new THREE.PointLight(0xffffff, 6, 12, 1.5); top.position.set(0, 6, 0); sc.add(top);
   for (let k = -2; k <= 2; k++) { const bar = new THREE.Mesh(new THREE.BoxGeometry(6, 0.05, 0.12), new THREE.MeshBasicMaterial({ color: 0xdfe8ff })); bar.position.set(0, 7.5, k * 1.6); sc.add(bar); }
+  for (const m of [floor, disc, gloss, ring]) m.material.defines = { ...m.material.defines, NOSNAP: 1 };   // PS1: dicht übereinanderliegende Scheiben dürfen nicht einrasten, sonst flimmern sie
   return { sc, cam, tt };
 }
 function enterShow() {
@@ -4458,8 +4582,8 @@ function renderShow(dt) {
   const ca = 0.7 + Math.sin(menuT * 0.15) * 0.15, r = 7.6 - Math.sin(menuT * 0.2) * 0.4;
   SHOW.cam.position.set(Math.sin(ca) * r, 1.45, Math.cos(ca) * r); SHOW.cam.lookAt(0, -0.05, 0);
   SHOW.cam.aspect = innerWidth / innerHeight; SHOW.cam.updateProjectionMatrix();
-  if (composer) { const gu = gradePass.uniforms; RP.scene = SHOW.sc; RP.camera = SHOW.cam; gu.uSunOn.value = 0; gu.uRays.value = 0; RAYS.enabled = false; gu.uVig.value = 0.55; gu.uBlur.value = 0; gu.uLines.value = 0; composer.render(dt); RP.scene = scene; RP.camera = camera; }
-  else renderer.render(SHOW.sc, SHOW.cam);
+  if (composer) { const gu = gradePass.uniforms; RP.scene = SHOW.sc; RP.camera = SHOW.cam; gu.uSunOn.value = 0; gu.uRays.value = 0; RAYS.enabled = false; gu.uVig.value = 0.55; gu.uBlur.value = 0; gu.uLines.value = 0; CRT.draw(() => composer.render(dt), dt); RP.scene = scene; RP.camera = camera; }
+  else CRT.draw(() => renderer.render(SHOW.sc, SHOW.cam), dt);
 }
 
 // ---------- Etappe laden / wechseln ----------
@@ -4989,7 +5113,7 @@ function closeSettings() {
   if (settingsFrom === 'pause') { $('#pause').classList.remove('hidden'); state = 'pause'; } else show('menu');
   if (applyCtrlLater && settingsFrom === 'pause') { applyCtrl(); $('#touch').classList.add('hidden'); } applyCtrlLater = false;
   if (AU.eng) { AU.eng.gain.value = S.volEngine; AU.fx.gain.value = S.volFx; }
-  if (S.gfx !== gfxAtOpen) { save(); location.reload(); }
+  if (S.gfx !== gfxAtOpen || PS1 !== (S.crt === 1)) { save(); location.reload(); }
   renderBoard();
 }
 document.querySelectorAll('[data-sclose]').forEach(b => b.onclick = closeSettings);
@@ -5010,6 +5134,7 @@ function renderSettings() {
   SETHTML = `
     <h3>GRAFIK</h3><span>Qualität <small style="color:#a9c4ff">(lädt neu)</small></span>${seg('gfx', [['low', 'Schnell'], ['high', 'Schön'], ['ultra', 'Ultra']])}
     <span>Bildrate (max.)</span>${seg('fps', [[0, 'Unbegrenzt'], [60, '60 FPS'], [30, '30 FPS']])}
+    <span>Röhrenfernseher <small style="color:#a9c4ff">(PS1 lädt neu)</small></span>${seg('crt', [[0, 'Aus'], [2, 'PS2'], [1, 'PS1']])}
     <h3>STEUERUNG</h3><span>Am Handy lenken mit</span>${seg('ctrl', [['tilt', 'Neigung'], ['touch', 'Tasten']])}
     <span>Neigung umkehren</span>${seg('invert', [[false, 'Nein'], [true, 'Ja']])}
     <span>Horizont ausgleichen (Neigung)</span>${seg('horizon', [[true, 'An'], [false, 'Aus']])}
@@ -5031,7 +5156,7 @@ function renderSettings() {
   $('#setList').innerHTML = SETHTML; tabifySettings();
   document.querySelectorAll('#setList .seg[data-k] button').forEach(b => b.onclick = () => {
     const k = b.parentNode.dataset.k; let v = b.dataset.v; v = v === 'true' ? true : v === 'false' ? false : isNaN(+v) ? v : +v;
-    S[k] = v; save(); renderSettings(); if (k === 'ctrl') applyCtrlLater = true;
+    S[k] = v; save(); renderSettings(); if (k === 'ctrl') applyCtrlLater = true; if (k === 'crt') resize();
     if (k === 'voice' && v) say('Beifahrer bereit.'); if (k === 'voiceG') { S.voiceName = ''; save(); CP.voice = pickVoice(); say('Links 3, 100.'); }
   });
   document.querySelectorAll('#vList button').forEach(b => b.onclick = () => { S.voiceName = b.dataset.vn; save(); CP.voice = pickVoice(); renderSettings(); say('Rechts 4, 50.'); });

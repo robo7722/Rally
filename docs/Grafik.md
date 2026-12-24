@@ -1,12 +1,12 @@
 ---
 tags: [rally, grafik, shader, threejs]
 erstellt: 2026-12-11
-version: v14.25
+version: v14.27
 ---
 # Grafik (Shader und Bildnachbearbeitung)
 
-Was das Spiel an Grafik-Effekten hat, was mit v14.23 bis v14.25 dazugekommen ist, wo man es einstellt und was es kostet.
-Stand: v14.23 ist seit dem 11.12.2026 auf `main`, v14.24 und v14.25 liegen auf dem Arbeitszweig.
+Was das Spiel an Grafik-Effekten hat, was mit v14.23 bis v14.27 dazugekommen ist, wo man es einstellt und was es kostet.
+Stand: v14.24 bis v14.27 kommen gemeinsam am 24.12.2026 auf `main`.
 
 ## Ausgangslage (bis v14.22)
 Das Spiel hatte schon viel: three.js 0.160, HDR-Bild mit ACES-Tonemapping, Himmel aus dem three.js-Himmelsmodell (einmal pro Etappe in eine Würfeltextur gebacken),
@@ -129,6 +129,36 @@ A · Kenia im Abendlicht, B · das gelbe Kurvenschild aus dem Spiel, C · Quattr
 
 Test-Hilfe: `window.__light('dusk')` schaltet auf der geladenen Etappe die Lichtstimmung um.
 
+## Neu in v14.26: Bäume und Handy-Fehler
+| Was | Wie |
+|---|---|
+| **Schnee auf Fichten und Kiefern** | weiche Polster auf den Ästen mit bläulichem Schatten, grüne Spitzen und Nadeln schauen heraus (`TEX.foliage`, `spruceS`/`pineS`) |
+| **Helle Striche in den Kronen weg** | das waren echte Risse, durch die der Himmel schien. `jag()` verschiebt Ecken an derselben Stelle jetzt gemeinsam |
+| **Kronen weniger kugelig** | stärkere Beulen und abstehende Blattbüschel (`tufts()`), nur bei nahen Bäumen |
+| **Schwarzer Hintergrund auf dem Handy** | in Menü und Autowahl blieb das 3D-Bild bei Handy-Auflösung schwarz (auch schon in v14.23). `fitDepth()` bringt die Tiefentextur vor dem ersten Zeichnen auf die richtige Größe |
+
+Vorher (oben) und nachher (unten): `grafik-v14.27/Baeume-vorher-nachher.jpg`
+
+## Neu in v14.27: Röhrenfernseher und Berge
+Einstellungen → Grafik → **Röhrenfernseher**: Aus (Standard), PS2, PS1. Bilder: `grafik-v14.27/PS1-Modus.jpg`
+
+| | PS2 | PS1 |
+|---|---|---|
+| Bildzeilen | rund 450 | rund 240 |
+| Farben | voll | 15 Bit mit Punktraster |
+| Ecken | glatt | rasten auf ganze Bildpunkte ein und zittern |
+| Texturen | normal | grob und ungefiltert |
+| Leuchten, Spiegelung im Bild, Kantenglättung | an | aus |
+| Schrift und Knöpfe | normal | Pixelschrift, eckig |
+| Umschalten | sofort | lädt nach „Fertig“ neu |
+
+- Beide haben Wölbung, Bildzeilen, Farbmaske, laufende Farben und dunkle runde Ecken, auch über Menü und Anzeigen.
+- Code: Objekt `CRT`, Konstante `PS1` (ändert `THREE.ShaderChunk` vor dem ersten Shader), CSS `body.ps1`. Material mit `NOSNAP` rastet nicht ein (Drehscheibe, sonst Flimmern).
+- Schrift: Jersey 10 (SIL Open Font License), liegt mit Lizenz in `fonts/`.
+- **Berge am Horizont** neu: Rippen und Rinnen, Licht- und Schattenseite, Schneegrenze nach Höhe, blasse zweite Kette dahinter, Fuß geht in den Dunst über. Vorher wechselte die Farbe je Spalte hart, das gab die senkrechten Schlieren. Bild: `grafik-v14.27/Berge.jpg`
+
+Kosten v14.26 gegen v14.25 (Software-Grafik, „Schön“, je ein Lauf): Finnland 650 → 694 ms, Schweden 633 → 705 ms, Monte-Carlo 559 → 604 ms, also rund 7 bis 11 % mehr. v14.27 ist nicht extra gemessen.
+
 ## Leistung
 Gemessen im Browser mit Software-Grafik (ohne Grafikchip, 1280×720, Stufe „Schön“), jeweils dieselbe Stelle, Mittel aus zwei Läufen.
 Die absoluten Zeiten sind dort riesig und sagen nichts über ein Handy; brauchbar ist nur der Vergleich alt gegen neu.
@@ -153,14 +183,20 @@ Die absoluten Zeiten sind dort riesig und sagen nichts über ein Handy; brauchba
 - **In der Verfolgerkamera sieht man nur die untersten 20–25° des Himmels**, im Wald noch weniger. Änderungen am Himmel wirken deshalb vor allem in Kenia, Griechenland, Monte-Carlo und Schweden; im Wald bringen Gegenlicht und Kantenglättung mehr.
 - Zeichenaufrufe und Dreiecke sind gegenüber v14.22 gleich geblieben (gemessen in Menü, Showroom, Cockpit und sechs Etappen).
 
+- **Immer auch im Handyformat mit hoher Pixeldichte testen.** Der schwarze Hintergrund fiel am PC-Format nie auf.
+
 ## Geprüft und nicht geprüft
 - Geprüft: im Browser (Chromium mit Software-Grafik) alle drei Grafikstufen, Menü, Showroom, Cockpit, Nacht und Etappen aus allen sechs Rallyes, ohne Shader- oder Skriptfehler. Vorher-Nachher-Bilder verglichen.
+- v14.27: alle drei Stufen mit je acht Szenen ohne Fehler, PS1 auf „Schön“ und im Handyformat auf „Schnell“, PS2 im Handyformat, Umschalten in den Einstellungen samt Neuladen.
 - **Nicht geprüft: echtes Handy.** Bildrate und Aussehen auf dem Gerät muss Robert selbst ansehen.
 
 ## Ideen / offen
 - [ ] Auf dem Handy prüfen: Bildrate auf „Schön“, Lack, Kanten, neues Icon
 - [ ] Nasse Straße mit Spiegelung für Mitteleuropa
 - [ ] Hitzeflimmern über der Piste (Griechenland „Mittagshitze“, Kenia)
+- [ ] Zuschauer ansehnlicher machen
+- [ ] Nasse Stellen vom Beifahrer ansagen lassen
+- [ ] Echte Autoscheiben mit eigenem Material
 - [ ] Bäume im Wind (bisher nur Gras und Farn)
 - [ ] Weiche Staubwolken ohne harte Kante am Boden
 - [ ] Tiefenunschärfe für den Fotomodus
