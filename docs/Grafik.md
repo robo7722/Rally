@@ -1,12 +1,12 @@
 ---
 tags: [rally, grafik, shader, threejs]
 erstellt: 2026-12-11
-version: v14.27
+version: v14.28
 ---
 # Grafik (Shader und Bildnachbearbeitung)
 
-Was das Spiel an Grafik-Effekten hat, was mit v14.23 bis v14.27 dazugekommen ist, wo man es einstellt und was es kostet.
-Stand: v14.24 bis v14.27 kommen gemeinsam am 24.12.2026 auf `main`.
+Was das Spiel an Grafik-Effekten hat, was mit v14.23 bis v14.28 dazugekommen ist, wo man es einstellt und was es kostet.
+Stand: bis v14.27 seit dem 24.12.2026 auf `main`, v14.28 zuerst auf dem Arbeitszweig.
 
 ## Ausgangslage (bis v14.22)
 Das Spiel hatte schon viel: three.js 0.160, HDR-Bild mit ACES-Tonemapping, Himmel aus dem three.js-Himmelsmodell (einmal pro Etappe in eine Würfeltextur gebacken),
@@ -158,6 +158,14 @@ Einstellungen → Grafik → **Röhrenfernseher**: Aus (Standard), PS2, PS1. Bil
 - **Berge am Horizont** neu: Rippen und Rinnen, Licht- und Schattenseite, Schneegrenze nach Höhe, blasse zweite Kette dahinter, Fuß geht in den Dunst über. Vorher wechselte die Farbe je Spalte hart, das gab die senkrechten Schlieren. Bild: `grafik-v14.27/Berge.jpg`
 
 Kosten v14.26 gegen v14.25 (Software-Grafik, „Schön“, je ein Lauf): Finnland 650 → 694 ms, Schweden 633 → 705 ms, Monte-Carlo 559 → 604 ms, also rund 7 bis 11 % mehr. v14.27 ist nicht extra gemessen.
+
+## Neu in v14.28: Kontaktschatten
+Das Auto schien zu schweben: Der alte Schatten war ein blasses Oval, ausgerechnet an den Reifen am schwächsten.
+- Neu: Schatten in Form des Wagenbodens, dazu eine fast schwarze Aufstandsfläche an jedem Rad (`blob` in `buildCar`, einmal je Auto berechnet, weiter nur ein Zeichenaufruf).
+- Im Sprung bleibt er am Boden, trennt sich vom Auto und verblasst bis 1,1 m Höhe.
+- Auch in der Autowahl auf der Drehscheibe.
+- Die Reifen sinken 1 cm ein, damit die eckige Reifenkante nicht über dem Boden steht.
+- Bild (links vorher, rechts nachher): `grafik-v14.28/Kontaktschatten-vorher-nachher.jpg`
 
 ## Leistung
 Gemessen im Browser mit Software-Grafik (ohne Grafikchip, 1280×720, Stufe „Schön“), jeweils dieselbe Stelle, Mittel aus zwei Läufen.

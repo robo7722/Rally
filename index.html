@@ -686,7 +686,7 @@ body.pad #touch{display:none!important}
 
 <div id="loading"><div class="logo"><span class="a" style="font-size:60px">RALLY</span><span class="b" style="font-size:36px">RACING</span></div><div id="loadBar"><i></i></div><div id="loadTxt">Lade …</div></div>
 <div id="rotate"><div style="font-size:60px">⟳</div>Bitte das Handy quer halten</div>
-<div class="ver" id="ver">Rally Racing v14.27</div>
+<div class="ver" id="ver">Rally Racing v14.28</div>
 
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
 <script type="module">
@@ -2333,7 +2333,7 @@ const $ = s => document.querySelector(s);
 const $$ = s => document.querySelectorAll(s);
 const clamp = (x, a, b) => x < a ? a : x > b ? b : x;
 const lerp = (a, b, t) => a + (b - a) * t;
-const VERSION = 'v14.27';
+const VERSION = 'v14.28';
 const isTouch = matchMedia('(pointer:coarse)').matches || 'ontouchstart' in window;
 if (isTouch) document.body.classList.add('istouch');
 
@@ -3106,10 +3106,17 @@ async function loadCar(def, own) {
   // Leuchtschein der Bremslichter (additiv, wird vom Bloom aufgegriffen)
   const glowT = (() => { const c = TEX.cnv(64, 64), x = c.getContext('2d'), g = x.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, 'rgba(255,90,70,1)'); g.addColorStop(0.3, 'rgba(255,30,20,.6)'); g.addColorStop(1, 'rgba(255,0,0,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c); })();
   const glows = A.lights.map(p => { const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowT, color: 0xffffff, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, depthTest: true })); s.position.copy(p); s.position.z -= 0.06; s.scale.set(0.6, 0.42, 1); s.renderOrder = 3; bodyG.add(s); return s; });
-  // weicher Kontaktschatten
-  // ovaler, sauber auslaufender Verlauf (endet deutlich vor dem Rand der Fläche: keine eckigen Kanten)
-  const sc = TEX.cnv(128, 128), sx = sc.getContext('2d'); sx.save(); sx.translate(64, 64); sx.scale(1, 1); const gr = sx.createRadialGradient(0, 0, 0, 0, 0, 60); gr.addColorStop(0, 'rgba(0,0,0,.42)'); gr.addColorStop(0.55, 'rgba(0,0,0,.22)'); gr.addColorStop(1, 'rgba(0,0,0,0)'); sx.fillStyle = gr; sx.beginPath(); sx.arc(0, 0, 62, 0, 7); sx.fill(); sx.restore();
-  const blob = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 5.2).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(sc), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -6 }));
+  // Kontaktschatten: unter dem Wagenboden dunkel, an den vier Aufstandsflächen fast schwarz, nach außen weich; ohne ihn scheint das Auto zu schweben
+  const CW = 3.2, CL = 6.4, cw = 128, cl = 256, sc = TEX.cnv(cw, cl), sx = sc.getContext('2d'), sd = sx.createImageData(cw, cl), z0 = (A.zmin || -2) + 0.2, z1 = (A.zmax || 2) - 0.2;
+  const box = (x, z, hx, hz) => { const a = Math.abs(x) - hx, b = Math.abs(z) - hz; return Math.hypot(Math.max(a, 0), Math.max(b, 0)) + Math.min(Math.max(a, b), 0); };
+  for (let j = 0; j < cl; j++) for (let i = 0; i < cw; i++) {
+    const x = ((i + 0.5) / cw - 0.5) * CW, z = ((j + 0.5) / cl - 0.5) * CL;
+    let o = 1 - 0.72 * (1 - THREE.MathUtils.smoothstep(box(x, z - (z0 + z1) / 2, 0.62, (z1 - z0) / 2 - 0.2), -0.1, 0.62));
+    for (const w of wheels) { const d = Math.max(0, box(x - w.base.x, z - w.base.z, 0.07, 0.1)); o *= 1 - 0.85 * Math.exp(-d * d / 0.012); o *= 1 - 0.5 * Math.exp(-d * d / 0.07); }
+    sd.data[(j * cw + i) * 4 + 3] = 255 * (1 - o);
+  }
+  sx.putImageData(sd, 0, 0);
+  const blob = new THREE.Mesh(new THREE.PlaneGeometry(CW, CL).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(sc), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -4 }));
   blob.position.y = 0.03; root.add(blob);
   scene.add(root);
   return { root, pivot, bodyG, body, wheels, blob, glows, info: A, def };
@@ -4019,7 +4026,7 @@ function updCarVisual(dt) {
     for (const w of o.wheels) { const bx = w.base.x, bz = w.base.z, x = car.x + bz * sh + bx * ch, z = car.z + bz * ch - bx * sh; _wq.i = car.q.i; Track.project(T, x, z, car.q.i, _wq); g += Track.groundAt(T, x, z, _wq); }
     g /= o.wheels.length; vy = clamp(g, car.y - 0.12, car.y + 0.05);
   }
-  r.position.set(car.x, vy, car.z); r.rotation.set(car.tPitch || 0, car.h, car.tRoll || 0, 'YXZ');
+  r.position.set(car.x, vy - 0.01, car.z); r.rotation.set(car.tPitch || 0, car.h, car.tRoll || 0, 'YXZ');
   const sp = Math.abs(car.u), rg = T ? (car.surf === 0 ? Math.min(T.rough || 1, 1.4) : 1.2) : 1;
   const bump = car.air ? 0 : (BN(car.q.s / 2.6, car.q.lat) * 0.02 + BN(car.q.s / 1.2, 3) * 0.005) * clamp(sp / 10, 0, 1) * rg;
   o.pivot.position.y = 0.5 + 0.004 + bump * 0.6 + (car.air ? 0.03 : 0) - (car.landT || 0) * 0.05;
@@ -4037,7 +4044,9 @@ function updCarVisual(dt) {
   for (const gl of o.glows) gl.material.opacity = brakeV * 0.9;
   // Sonne/Schatten der Bäume auf dem Auto
   if (W && W.sunAt && state !== 'carsel') { const sv = W.sunAt(car.q.s, car.q.lat); sunV += (sv - sunV) * Math.min(1, dt * 8); CARSUN.value = sunV; }
-  o.blob.visible = !car.air && !(S.cam === 2 && state !== 'menu');
+  // Im Sprung bleibt der Schatten am Boden und verblasst mit der Höhe
+  let hgt = 0; if (car.air && T) { _wq.i = car.q.i; Track.project(T, car.x, car.z, car.q.i, _wq); hgt = Math.max(0, vy - Track.groundAt(T, car.x, car.z, _wq)); }
+  o.blob.position.y = 0.03 - hgt; o.blob.material.opacity = clamp(1 - hgt / 1.1, 0, 1); o.blob.visible = hgt < 1.1 && !(S.cam === 2 && state !== 'menu');
   updHeadlights();
 }
 function wheelWorld(k, out) {
@@ -4569,7 +4578,7 @@ function buildShowroom() {
 function enterShow() {
   if (!SHOW) SHOW = buildShowroom();
   SHOW.sc.add(carObj.root); carObj.root.position.set(0, 0.12, 0); carObj.root.rotation.set(0, 0, 0);
-  carObj.pivot.position.y = 0.5; carObj.pivot.rotation.set(0, 0, 0); carObj.blob.visible = false;
+  carObj.pivot.position.y = 0.5; carObj.pivot.rotation.set(0, 0, 0); carObj.blob.visible = true; carObj.blob.position.y = 0.012; carObj.blob.material.opacity = 1;
   for (const w of carObj.wheels) { w.piv.position.y = w.base.y; w.piv.rotation.y = 0; w.piv.visible = true; }
   carObj.body.visible = true; carObj.cock.g.visible = false; CARSUN.value = 1; BRAKE.value = 0; HLU.value = 0; CARD.value = 0; TYRED.value = 0; TSPIN.value = 0; for (const g of carObj.glows) g.material.opacity = 0;
 }
