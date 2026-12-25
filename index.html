@@ -686,7 +686,7 @@ body.pad #touch{display:none!important}
 
 <div id="loading"><div class="logo"><span class="a" style="font-size:60px">RALLY</span><span class="b" style="font-size:36px">RACING</span></div><div id="loadBar"><i></i></div><div id="loadTxt">Lade …</div></div>
 <div id="rotate"><div style="font-size:60px">⟳</div>Bitte das Handy quer halten</div>
-<div class="ver" id="ver">Rally Racing v14.31</div>
+<div class="ver" id="ver">Rally Racing v14.32</div>
 
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
 <script type="module">
@@ -1562,12 +1562,43 @@ const TEX = (() => {
     x.fillStyle = g; x.fillRect(0, 0, 64, 64);
     return toTex(c, { rep: false, srgb: false });
   }
+  // Vier Staubwolken (2x2): Rot/Grün = Wölbung (Normale), Alpha = Dichte. Aus vielen weichen Ballen, damit Licht und Schatten darauf liegen können
+  function atlas(N, fn) {
+    const d = new Uint8Array(N * N * 16), M = N * 2, h = new Float32Array(N * N);
+    for (let k = 0; k < 4; k++) {
+      const F = fn(k); for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) h[y * N + x] = F((x + 0.5) / N * 2 - 1, (y + 0.5) / N * 2 - 1);
+      const at = (x, y) => h[Math.min(N - 1, Math.max(0, y)) * N + Math.min(N - 1, Math.max(0, x))];
+      for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+        const gx = (at(x - 2, y) - at(x + 2, y)) * N * 0.045, gy = (at(x, y - 2) - at(x, y + 2)) * N * 0.045, l = Math.hypot(gx, gy, 1), o = ((y + (k >> 1) * N) * M + x + (k & 1) * N) * 4;
+        d[o] = 127.5 + 127.5 * gx / l; d[o + 1] = 127.5 + 127.5 * gy / l; d[o + 2] = 255; d[o + 3] = 255 * Math.min(1, Math.max(0, h[y * N + x]));
+      }
+    }
+    const t = new THREE.DataTexture(d, M, M); t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearFilter; t.needsUpdate = true; return t;
+  }
+  function clouds() {
+    let q = 7; const rnd = () => (q = (q * 16807) % 2147483647) / 2147483647;
+    return atlas(128, () => {
+      const B = []; const wa = rnd() * 3.14, sq = 0.62 + 0.2 * rnd(); for (let i = 0; i < 30; i++) { const a = rnd() * 6.283, r = Math.sqrt(rnd()) * 0.66, z = 0.08 + 0.2 * rnd() * (1.25 - r), u = Math.cos(a) * r, v = Math.sin(a) * r * sq; B.push([u * Math.cos(wa) - v * Math.sin(wa), u * Math.sin(wa) + v * Math.cos(wa), 1 / (z * z), 0.2 + 0.5 * rnd()]); }   // längliche, ungleiche Ballen: keine Kreise
+      return (x, y) => { let v = 0; for (const b of B) v += b[3] * Math.exp(-((x - b[0]) ** 2 + (y - b[1]) ** 2) * b[2]); const r = Math.hypot(x, y), e = Math.min(1, Math.max(0, (0.97 - r) / 0.75)); return (1 - Math.exp(-v * 0.62)) * e * e * (3 - 2 * e); };
+    });
+  }
+  // Kleinteile (2x2): weiche Flocke, kantiger Stein, Erdklumpen, Blatt
+  function bits() {
+    const sm = v => { v = Math.min(1, Math.max(0, v)); return v * v * (3 - 2 * v); };
+    return atlas(32, k => (x, y) => {
+      const r = Math.hypot(x, y), a = Math.atan2(y, x);
+      if (k === 0) return sm(1 - r);
+      if (k === 1) { let e = -1; for (const [w, c] of [[0.2, 0.62], [1.5, 0.5], [2.6, 0.66], [3.9, 0.52], [5.1, 0.6]]) e = Math.max(e, (x * Math.cos(w) + y * Math.sin(w)) - c); return sm(0.5 - e * 7) * (0.82 + 0.18 * Math.min(1, -e * 2)); }
+      if (k === 2) return sm((0.62 + 0.12 * Math.sin(a * 3 + 1) + 0.08 * Math.sin(a * 5) - r) * 6);
+      const w = 0.42 * Math.sqrt(Math.max(0, 1 - (x / 0.88) ** 2)) * (1 - 0.25 * x); return sm((w - Math.abs(y)) * 9) * (Math.abs(y) < 0.05 ? 0.8 : 1);
+    });
+  }
   function leafSprite() {
     const c = cnv(32, 32), x = c.getContext('2d');
     x.fillStyle = '#fff'; x.beginPath(); x.ellipse(16, 16, 13, 7, 0.6, 0, 7); x.fill();
     return toTex(c, { rep: false, srgb: false });
   }
-  return { road, forest, bark, foliage, fern, grass, tape, sign, chevron, banner, puff, leafSprite, cnv };
+  return { road, forest, bark, foliage, fern, grass, tape, sign, chevron, banner, puff, clouds, bits, leafSprite, cnv };
 })();
 
 /* ======================= Etappe: 3D-Welt (je Land) ======================= */
@@ -1611,7 +1642,9 @@ const World = (() => {
   function groundMat(mat, detailTex, scale, amt, spark, o = {}) {
     mat.onBeforeCompile = sh => {
       sh.uniforms.tDetail = { value: detailTex }; sh.uniforms.uDS = { value: scale }; sh.uniforms.uDA = { value: amt }; sh.uniforms.tGround = { value: o.ground }; sh.uniforms.uSnow = { value: o.snow || 0 };
-      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP; attribute vec2 aLit; varying vec2 vLit; attribute float aRd; varying float vRd;')
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP; attribute vec2 aLit; varying vec2 vLit; attribute float aRd; varying float vRd;\n#ifdef USE_FOG\nuniform float fogDensity;\n#endif')
+        // Ferne Hügel sinken ab, sobald sie ganz im Dunst liegen. So stehen beim Ausblenden der Kacheln keine senkrechten Kanten vor den Bergen
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\n#ifdef USE_FOG\n{ float fd = length((modelMatrix * vec4(position, 1.0)).xz - cameraPosition.xz); transformed.y -= 70.0 * smoothstep(2.0 / fogDensity, 2.6 / fogDensity + 85.0, fd); }\n#endif')
         .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvWP = (modelMatrix * vec4(transformed,1.0)).xyz; vLit = aLit; vRd = aRd;');
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vRd; uniform sampler2D tDetail, tGround; uniform float uDS, uDA, uSnow; varying vec3 vWP; varying vec2 vLit;')
         .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>' + (o.road ? '\nroughnessFactor = mix(roughnessFactor, 1.0, offK);' : ''))
@@ -1641,7 +1674,7 @@ const World = (() => {
           #endif` : ''));
       patchLit(sh, 'vLit.x', 'vLit.y');
     };
-    mat.customProgramCacheKey = () => 'ground7' + (spark ? 's' : '') + (o.ground ? 'g' : '') + (o.road ? 'r' : '') + (o.snow ? 'w' : '') + (o.hq ? 'h' : '');
+    mat.customProgramCacheKey = () => 'ground8' + (spark ? 's' : '') + (o.ground ? 'g' : '') + (o.road ? 'r' : '') + (o.snow ? 'w' : '') + (o.hq ? 'h' : '');
     return mat;
   }
   const addDetail = (mat, d, s, a) => groundMat(mat, d, s, a);
@@ -1984,9 +2017,11 @@ const World = (() => {
     const q = {};
     const forestFar = (TH.dens ?? 0.85) > 0.6;
     const farCol = TH.ground === 'snow' ? [0.62, 0.68, 0.66] : forestFar ? [0.30, 0.42, 0.26] : null;
+    const hasT = (X, Z) => { for (let a = 0; a < 2; a++) for (let b = 0; b < 2; b++) if (near.has(Math.floor((X + a * 80 + 40) / NC2) + ',' + Math.floor((Z + b * 80 + 40) / NC2))) return true; return false; };
+    const rim = (X, Z) => hasT(X, Z) && hasT(X - CS, Z) && hasT(X, Z - CS) && hasT(X - CS, Z - CS) ? 0 : 1;   // Ecke am Außenrand des Geländes
     for (let X = Math.floor((bd.minx - 340) / CS) * CS; X < bd.maxx + 340; X += CS) for (let Z = Math.floor((bd.minz - 340) / CS) * CS; Z < bd.maxz + 340; Z += CS) {
-      let ok = false; for (let a = 0; a < 2 && !ok; a++) for (let b = 0; b < 2 && !ok; b++) if (near.has(Math.floor((X + a * 80 + 40) / NC2) + ',' + Math.floor((Z + b * 80 + 40) / NC2))) ok = true;
-      if (!ok) continue;
+      if (!hasT(X, Z)) continue;
+      const r00 = rim(X, Z), r10 = rim(X + CS, Z), r01 = rim(X, Z + CS), r11 = rim(X + CS, Z + CS);
       Track.project(T, X + CS / 2, Z + CS / 2, -1, q); const farC = q.i < 0 || Math.abs(q.lat) > 230;
       const SEGc = farC ? 16 : SEG, STEPc = CS / SEGc;
       const V = SEGc + 1, VN = V * V + 4 * V, pos = new Float32Array(VN * 3), col = new Float32Array(VN * 3), uv = new Float32Array(VN * 2), al = new Float32Array(VN * 2), rd = new Float32Array(VN);
@@ -1995,6 +2030,8 @@ const World = (() => {
         Track.project(T, x, z, -1, q);
         let y, d = 999;
         if (q.i >= 0) { d = Math.abs(q.lat); y = Track.groundAt(T, x, z, q); if (d < lerpA(T.w, q.s) + 2.8) y -= 0.45; } else y = T.hills(x, z);
+        // Außenrand sinkt weich ab: Hügel laufen in den Dunst aus, statt mit einer senkrechten Kante zu enden
+        const fu = i / SEGc, fv = j / SEGc, rm = (r00 * (1 - fu) + r10 * fu) * (1 - fv) + (r01 * (1 - fu) + r11 * fu) * fv; if (rm > 0) y -= 60 * rm * rm * Track.sstep(130, 230, d);
         const k = j * V + i;
         pos[k * 3] = x; pos[k * 3 + 1] = y; pos[k * 3 + 2] = z; uv[k * 2] = x / 10; uv[k * 2 + 1] = z / 10; rd[k] = q.i >= 0 ? Math.min(30, d - lerpA(T.w, q.s)) : 30;   // Abstand zum Straßenrand
         const nn = terrN(x / 40, z / 40) * 0.5 + 0.5, br = 0.85 + nn * 0.3;
@@ -2379,7 +2416,7 @@ const $ = s => document.querySelector(s);
 const $$ = s => document.querySelectorAll(s);
 const clamp = (x, a, b) => x < a ? a : x > b ? b : x;
 const lerp = (a, b, t) => a + (b - a) * t;
-const VERSION = 'v14.31';
+const VERSION = 'v14.32';
 const isTouch = matchMedia('(pointer:coarse)').matches || 'ontouchstart' in window;
 if (isTouch) document.body.classList.add('istouch');
 
@@ -2975,8 +3012,10 @@ const BODY_DIRT = `
   float low = 1.0 - smoothstep(0.12, 0.85, y);
   vec2 dz = uHubZ - vCP.z; vec2 sp2 = smoothstep(vec2(0.1), vec2(0.35), dz) * (1.0 - smoothstep(vec2(0.45), vec2(1.25), dz));
   float spray = max(sp2.x, sp2.y) * (1.0 - smoothstep(0.35, 1.0, y)) * smoothstep(0.35, 0.8, abs(vCN.x));
-  float rear = smoothstep(0.35, 0.85, -vCN.z) * step(vCP.z, -1.0) * (1.0 - smoothstep(0.55, 1.35, y));
-  float m = low * 0.75 + spray * 0.55 + rear * 0.5 + 0.16 + 0.1 * max(vCN.y, 0.0);
+  // Heck: hängt am Abstand zum Fahrzeugende, nicht an der Richtung der Fläche. Sonst reißt der Dreck an der Kante des Kofferraumdeckels ab
+  float back = 1.0 - smoothstep(0.0, 1.15, vCP.z - uRearZ);
+  float rear = back * (0.86 + 0.14 * smoothstep(-0.2, 0.9, -vCN.z)) * (1.0 - smoothstep(0.75, 1.5, y));
+  float m = low * 0.75 + spray * 0.55 + rear * 0.55 + 0.16 + 0.1 * max(vCN.y, 0.0);
   cDirt = smoothstep(0.18, 0.95, m * uCarD * 1.25 + (n - 0.5) * 0.55 * min(1.0, uCarD * 3.0) * clamp(m * 1.7 - 0.15, 0.0, 1.0)) * 0.9;
   #ifdef CAR_HQ
   vec3 sq = cR * vCP; float sa = min(0.75, m * uCarD * 1.1); cDirt = max(cDirt, max(cS(sq * 26.0, sa * 0.6), cS(sq.yzx * 58.0, sa)) * 0.75 * min(1.0, m * uCarD * 2.0));   // Spritzer in zwei Größen
@@ -2984,6 +3023,7 @@ const BODY_DIRT = `
   vec2 hd = vec2(length(vec2(y - uHubY, vCP.z - uHubZ.x)), length(vec2(y - uHubY, vCP.z - uHubZ.y)));
   cArch = (1.0 - smoothstep(1.16, 1.24, min(hd.x, hd.y) / uWR)) * (1.0 - smoothstep(0.02, 0.10, dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11))));
   cDirt = max(max(cDirt, cArch * uCarD * (0.45 + 0.5 * n)), low * low * (0.1 + 0.28 * n));   // unten sitzt immer etwas Straßenstaub
+  vec2 lm = texture2D(brakeMap, vMapUv).rg; cDirt *= 1.0 - 0.27 * min(1.0, lm.x + lm.y);   // glattes Leuchtenglas hält weniger Dreck: gedämpft, aber noch zu erkennen
   diffuseColor.rgb = mix(diffuseColor.rgb, uCarDC * (0.72 + 0.4 * n), cDirt); }
 `;
 // Rad: Stollenprofil auf der Lauffläche, Dreck sitzt vor allem in den Rillen und zieht sich über die Schulter auf die Flanke
@@ -3124,10 +3164,10 @@ async function loadCar(def, own) {
       sh.uniforms.uCarSun = US; sh.uniforms.uBrake = UB; sh.uniforms.brakeMap = { value: A.mask }; sh.uniforms.uHead = own ? { value: 0 } : HLU; sh.uniforms.uHeadC = { value: new THREE.Color(def.hlc || 0xffdcaa) };
       sh.fragmentShader = 'uniform float uCarSun; uniform float uBrake; uniform sampler2D brakeMap; uniform float uHead; uniform vec3 uHeadC;\n' + sh.fragmentShader;
       if (isBody && def.tl && def.tl.fill) sh.fragmentShader = sh.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n{ float bl = texture2D(brakeMap, vMapUv).r; diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.32, 0.02, 0.02), smoothstep(0.15, 0.6, bl)); }');
-      if (isBody) sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n{ float bm = texture2D(brakeMap, vMapUv).r; totalEmissiveRadiance += vec3(3.2, 0.12, 0.05) * bm * uBrake + vec3(0.35, 0.0, 0.0) * bm * (1.0 - uHead); float hm = texture2D(brakeMap, vMapUv).g; float hl = smoothstep(0.08, 0.55, dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11))); totalEmissiveRadiance += uHeadC * hm * uHead * (0.2 + 0.8 * hl); }');
-      Object.assign(sh.uniforms, { uCarD: own ? { value: 0.7 } : CARD, uTyreD: own ? { value: 0.8 } : TYRED, uCarDC: CARDC, uTSpin: own ? { value: 0 } : TSPIN, uCTree: CTREE, uWR: { value: WR }, uWW: { value: WX }, uHubY: { value: hubs[1] }, uHubZ: { value: new THREE.Vector2(hubs[2], hubs[8]) } });
+      if (isBody) sh.fragmentShader = sh.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n{ float bm = texture2D(brakeMap, vMapUv).r; float cv = clamp(cDirt * 1.1, 0.0, 1.0); /* Dreck deckt auch die Leuchten ab */ totalEmissiveRadiance += vec3(3.2, 0.12, 0.05) * bm * uBrake * (1.0 - 0.6 * cv) + vec3(0.35, 0.0, 0.0) * bm * (1.0 - uHead) * (1.0 - cv); float hm = texture2D(brakeMap, vMapUv).g; float hl = smoothstep(0.08, 0.55, dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11))); totalEmissiveRadiance += uHeadC * hm * uHead * (0.2 + 0.8 * hl) * (1.0 - 0.65 * cv); }');
+      Object.assign(sh.uniforms, { uCarD: own ? { value: 0.7 } : CARD, uTyreD: own ? { value: 0.8 } : TYRED, uCarDC: CARDC, uTSpin: own ? { value: 0 } : TSPIN, uCTree: CTREE, uWR: { value: WR }, uWW: { value: WX }, uRearZ: { value: A.zmin }, uHubY: { value: hubs[1] }, uHubZ: { value: new THREE.Vector2(hubs[2], hubs[8]) } });
       sh.vertexShader = 'varying vec3 vCP; varying vec3 vCN; varying vec3 vCW;\n' + sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvCP = position; vCN = normal; vCW = (modelMatrix * vec4(position, 1.0)).xyz;');
-      sh.fragmentShader = (HQCAR ? '#define CAR_HQ\n' : '') + 'varying vec3 vCP; varying vec3 vCN; varying vec3 vCW; uniform float uCTree; uniform float uCarD, uTyreD, uTSpin, uWR, uWW, uHubY; uniform vec3 uCarDC; uniform vec2 uHubZ;\n' + CAR_NOISE + sh.fragmentShader
+      sh.fragmentShader = (HQCAR ? '#define CAR_HQ\n' : '') + 'varying vec3 vCP; varying vec3 vCN; varying vec3 vCW; uniform float uCTree; uniform float uCarD, uTyreD, uTSpin, uWR, uWW, uHubY, uRearZ; uniform vec3 uCarDC; uniform vec2 uHubZ;\n' + CAR_NOISE + sh.fragmentShader
         .replace('void main() {', 'void main() {\nfloat cDirt = 0.0, cArch = 0.0, cDark = 0.0, cWear = 0.5, cRim = 0.0;')
         .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(mix(roughnessFactor, 0.34, cRim), 0.95, max(cDirt, cArch));')
         .replace('#include <metalnessmap_fragment>', '#include <metalnessmap_fragment>\nmetalnessFactor = mix(metalnessFactor, 0.65, cRim * (1.0 - cDirt));')
@@ -3165,7 +3205,7 @@ async function loadCar(def, own) {
       // Glanzlichter im Klarlack begrenzen: die Sonne (direkt und als Spiegelbild) überstrahlt sonst die halbe Motorhaube
       sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n#ifdef USE_CLEARCOAT\nclearcoatSpecularDirect = min( clearcoatSpecularDirect, vec3( 1.2 ) ); clearcoatSpecularIndirect = min( clearcoatSpecularIndirect, vec3( 0.6 ) );\n#endif');
     };
-    m.customProgramCacheKey = () => (isBody ? (def.tl && def.tl.fill ? 'carBodyF9' : 'carBody9') : 'carWheel5') + (HQCAR ? 'h' : 'l');
+    m.customProgramCacheKey = () => (isBody ? (def.tl && def.tl.fill ? 'carBodyF10' : 'carBody10') : 'carWheel5') + (HQCAR ? 'h' : 'l');
     return m;
   };
   const bodyMat = mk(true), wheelMat = mk(false);
@@ -3295,40 +3335,65 @@ function buildCockpit(bodyG, def, info) {
 }
 
 // ---------- Partikel ----------
-function makeParticles(N, tex, additive) {
+// kind: 'cloud' (Staub, Schnee, Rauch: beleuchtet, löst sich auf, läuft weich am Boden aus), 'bit' (Steine, Klumpen, Blätter: drehen sich), 'fire' (leuchtet)
+function makeParticles(N, tex, kind) {
   const g = new THREE.BufferGeometry();
-  const pos = new Float32Array(N * 3), col = new Float32Array(N * 3), al = new Float32Array(N), sz = new Float32Array(N);
-  g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('aCol', new THREE.BufferAttribute(col, 3)); g.setAttribute('aA', new THREE.BufferAttribute(al, 1)); g.setAttribute('aS', new THREE.BufferAttribute(sz, 1));
+  const pos = new Float32Array(N * 3), col = new Float32Array(N * 3), al = new Float32Array(N), sz = new Float32Array(N), ex = new Float32Array(N * 4);   // ex: Drehwinkel, Bild im Atlas, Alter 0..1, Bodenhöhe
+  g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('aCol', new THREE.BufferAttribute(col, 3)); g.setAttribute('aA', new THREE.BufferAttribute(al, 1)); g.setAttribute('aS', new THREE.BufferAttribute(sz, 1)); g.setAttribute('aX', new THREE.BufferAttribute(ex, 4));
+  const fire = kind === 'fire', cloud = kind === 'cloud';
   const m = new THREE.ShaderMaterial({
-    uniforms: { tex: { value: tex }, uScale: { value: 400 }, uLight: { value: new THREE.Color(1, 1, 1) }, fogColor: { value: FOGC } },
-    vertexShader: `attribute vec3 aCol; attribute float aA; attribute float aS; uniform float uScale; varying vec3 vC; varying float vA; varying float vFog;
-      void main(){ vec4 mv = modelViewMatrix * vec4(position,1.0); gl_Position = projectionMatrix * mv; gl_PointSize = min(aS * uScale / max(0.5, -mv.z), 170.0); vC = aCol; float d = -mv.z; vA = aA * smoothstep(1.2, 4.5, d); vFog = 1.0 - exp(-0.000023 * d * d); }`,
-    fragmentShader: `uniform sampler2D tex; uniform vec3 uLight; uniform vec3 fogColor; varying vec3 vC; varying float vA; varying float vFog;
-      void main(){ vec4 t = texture2D(tex, gl_PointCoord); float a = t.a * vA; if (a < 0.02) discard; vec3 c = ${additive ? 'vC' : 'mix(vC * uLight, fogColor, vFog)'}; gl_FragColor = vec4(c, a); }`,
-    transparent: true, depthWrite: false, blending: additive ? THREE.AdditiveBlending : THREE.NormalBlending
+    uniforms: { tex: { value: tex }, uScale: { value: 400 }, uMax: { value: 200 }, uLight: { value: new THREE.Color(1, 1, 1) }, uL: { value: new THREE.Vector3(0, 1, 0) }, uSunI: { value: 1 }, fogColor: { value: FOGC } },
+    vertexShader: `attribute vec3 aCol; attribute float aA; attribute float aS; attribute vec4 aX; uniform float uScale, uMax; uniform vec3 uL; varying vec3 vC; varying float vA; varying float vFog; varying vec4 vX; varying vec2 vG; varying float vB;
+      void main(){ vec4 mv = modelViewMatrix * vec4(position,1.0); gl_Position = projectionMatrix * mv; float d = -mv.z, z = max(0.4, d), ps = clamp(aS * uScale / z, 0.0, uMax); gl_PointSize = ps; vC = aCol;
+        vA = aA${cloud ? ' * smoothstep(1.4, 4.2, d)' : fire ? ' * smoothstep(1.2, 4.5, d)' : ' * smoothstep(0.5, 1.5, d)'}; vFog = 1.0 - exp(-0.000023 * d * d);
+        vX = vec4(sin(aX.x), cos(aX.x), aX.y, aX.z); vG = vec2(position.y - aX.w, ps * z / uScale); vB = pow(max(dot(normalize(mv.xyz), uL), 0.0), 5.0);
+        if (vA < 0.012) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); gl_PointSize = 0.0; } }`   /* Verflogenes gar nicht erst zeichnen */,
+    fragmentShader: fire ? `uniform sampler2D tex; varying vec3 vC; varying float vA; void main(){ float a = texture2D(tex, gl_PointCoord).a * vA; if (a < 0.02) discard; gl_FragColor = vec4(vC, a); }`
+      : `uniform sampler2D tex; uniform vec3 uLight, uL, fogColor; uniform float uSunI; varying vec3 vC; varying float vA; varying float vFog; varying vec4 vX; varying vec2 vG; varying float vB;
+      void main(){ vec2 q = vec2(gl_PointCoord.x - 0.5, 0.5 - gl_PointCoord.y), r = vec2(q.x * vX.y + q.y * vX.x, q.y * vX.y - q.x * vX.x);
+        if (max(abs(r.x), abs(r.y)) > 0.49) discard;
+        float ce = floor(vX.z + 0.5); vec4 t = texture2D(tex, (r + 0.5 + vec2(mod(ce, 2.0), floor(ce * 0.5))) * 0.5);
+        ${cloud ? `float e = vX.w * 0.42, a = smoothstep(e, e + 0.85, t.a) * vA;   // die Wolke zerfasert beim Verfliegen, statt nur blasser zu werden
+        a *= smoothstep(-0.02, 0.12 + 0.3 * min(vG.y, 1.6), vG.x + q.y * vG.y);   // läuft am Boden weich aus` : 'float a = t.a * vA;'}
+        if (a < 0.012) discard;
+        vec2 n = t.rg * 2.0 - 1.0; vec3 N = vec3(n.x * vX.y - n.y * vX.x, n.x * vX.x + n.y * vX.y, sqrt(max(0.0, 1.0 - dot(n, n))));
+        float nl = smoothstep(-0.55, 0.95, dot(N, uL)) * uSunI;
+        vec3 c = vC * uLight * (mix(vec3(0.66, 0.7, 0.79), vec3(1.16, 1.11, 1.02), nl)${cloud ? ' + vC * vec3(0.5, 0.4, 0.27) * vB * uSunI * (1.0 - 0.6 * t.a)' : ''});   // Sonnenseite warm, Schattenseite kühl, im Gegenlicht leuchtet der Rand
+        gl_FragColor = vec4(c, a);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+        gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, vFog); }`   /* gleiche Farbkurve wie der Boden, wichtig für „Schnell“ (zeichnet direkt auf den Schirm) */,
+    transparent: true, depthWrite: false, blending: fire ? THREE.AdditiveBlending : THREE.NormalBlending
   });
   const pts = new THREE.Points(g, m); pts.frustumCulled = false; scene.add(pts);
-  return { N, pos, col, al, sz, g, m, pts, vel: new Float32Array(N * 3), life: new Float32Array(N), max: new Float32Array(N), grow: new Float32Array(N), grav: new Float32Array(N), a0: new Float32Array(N), drag: new Float32Array(N), head: 0, live: 0, hi: 0 };
+  // Größe aus der wirklichen Bildhöhe: auf jedem Bildschirm und bei jedem Zoom gleich groß
+  const dbs = new THREE.Vector2();
+  pts.onBeforeRender = (r, sc, cam) => { const rt = r.getRenderTarget(), h = rt ? rt.height : r.getDrawingBufferSize(dbs).y, u = m.uniforms; u.uScale.value = h * 0.5 * cam.projectionMatrix.elements[5]; u.uMax.value = h * (cloud ? S.gfx === 'low' ? 0.28 : 0.38 : 0.3);
+    if (!fire) u.uL.value.copy(sunDir).transformDirection(cam.matrixWorldInverse); };
+  return { N, pos, col, al, sz, ex, g, m, pts, cloud, vel: new Float32Array(N * 3), life: new Float32Array(N), max: new Float32Array(N), grow: new Float32Array(N), grav: new Float32Array(N), a0: new Float32Array(N), drag: new Float32Array(N), spin: new Float32Array(N), head: 0, live: 0, hi: 0 };
 }
-function emit(P, x, y, z, vx, vy, vz, life, size, grow, r, g, b, a, grav, drag) {
+// cell: Bild im Atlas (Wolken: zufällig), gy: Bodenhöhe für das weiche Auslaufen
+function emit(P, x, y, z, vx, vy, vz, life, size, grow, r, g, b, a, grav, drag, cell, gy) {
   const i = P.head; P.head = (P.head + 1) % P.N; P.live = P.N; P.cd = true;
   P.pos[i * 3] = x; P.pos[i * 3 + 1] = y; P.pos[i * 3 + 2] = z; P.vel[i * 3] = vx; P.vel[i * 3 + 1] = vy; P.vel[i * 3 + 2] = vz;
   P.life[i] = life; P.max[i] = life; P.sz[i] = size; P.grow[i] = grow; P.col[i * 3] = r; P.col[i * 3 + 1] = g; P.col[i * 3 + 2] = b; P.a0[i] = a; P.grav[i] = grav; P.drag[i] = drag;
+  P.ex[i * 4] = Math.random() * 6.283; P.ex[i * 4 + 1] = cell ?? (P.cloud ? Math.random() * 4 | 0 : 0); P.ex[i * 4 + 2] = 0; P.ex[i * 4 + 3] = gy ?? -1e4; P.spin[i] = (Math.random() - 0.5) * (P.cloud ? 1.1 : cell === 3 ? 7 : 22);
 }
 function updParticles(P, dt) {
   if (!P.live) return;
-  const { pos, vel, life, max, al, sz, grow, grav, a0, drag } = P; let alive = 0;
+  const { pos, vel, life, max, al, sz, ex, spin, grow, grav, a0, drag, cloud } = P; let alive = 0;
   for (let i = 0; i < P.N; i++) {
     if (life[i] <= 0) { if (al[i] !== 0) al[i] = 0; continue; }
     alive++;
     life[i] -= dt; const k = 1 - Math.min(1, dt * drag[i]);
     vel[i * 3] *= k; vel[i * 3 + 2] *= k; vel[i * 3 + 1] = vel[i * 3 + 1] * k - grav[i] * dt;
     pos[i * 3] += vel[i * 3] * dt; pos[i * 3 + 1] += vel[i * 3 + 1] * dt; pos[i * 3 + 2] += vel[i * 3 + 2] * dt;
-    sz[i] += grow[i] * dt;
-    const t = life[i] / max[i]; al[i] = a0[i] * Math.min(1, t * 2.5) * Math.min(1, (1 - t) * 12);
+    const t = life[i] / max[i]; sz[i] += grow[i] * dt * (cloud ? 0.45 + 1.1 * t : 1);   // Wolken quellen erst schnell, dann langsam auf
+    ex[i * 4] += spin[i] * dt * (cloud ? 0.3 + t : 1); ex[i * 4 + 2] = 1 - t;
+    al[i] = a0[i] * Math.min(1, t * 2.5) * Math.min(1, cloud ? (max[i] - life[i]) * 14 : (1 - t) * 12);
   }
   if (!alive) P.live = 0;
-  P.g.attributes.position.needsUpdate = true; P.g.attributes.aA.needsUpdate = true; P.g.attributes.aS.needsUpdate = true; if (P.cd) { P.g.attributes.aCol.needsUpdate = true; P.cd = false; }
+  const A = P.g.attributes; A.position.needsUpdate = true; A.aA.needsUpdate = true; A.aS.needsUpdate = true; A.aX.needsUpdate = true; if (P.cd) { A.aCol.needsUpdate = true; P.cd = false; }
 }
 let DUST, MUD, FIRE;
 
@@ -4117,7 +4182,7 @@ function updCarVisual(dt) {
   // Bremslichter
   const bOn = (state === 'race' || state === 'finish' || state === 'count') && car.brk > 0.1 ? 1 : 0;
   brakeV += (bOn - brakeV) * Math.min(1, dt * 18); BRAKE.value = brakeV;
-  for (const gl of o.glows) gl.material.opacity = brakeV * 0.9;
+  for (const gl of o.glows) gl.material.opacity = brakeV * (0.9 - 0.4 * CARD.value);
   // Sonne/Schatten der Bäume auf dem Auto
   if (W && W.sunAt && state !== 'carsel') { let sv = 0; for (let k = -2; k <= 2; k++) sv += W.sunAt(car.q.s + k * 5, car.q.lat) / 5; sunV += (sv - sunV) * Math.min(1, dt * 2.5);   // Mittel über 20 m und träge: einzelne Baumschatten ließen sonst Lack und Dachspiegelung im Takt flackern
     CARSUN.value = sunV; }
@@ -4200,7 +4265,18 @@ function collide(dt) {
 // ---------- Effekte pro Bild (je Land) ----------
 const _v = new THREE.Vector3();
 let leafT = 0;
-const PCOL = { dust: [0.56, 0.5, 0.4], redDust: [0.74, 0.50, 0.36], paleDust: [0.82, 0.77, 0.66], snow: [0.95, 0.97, 1.0], smoke: [0.82, 0.82, 0.84] };
+const PCOL = { dust: [0.56, 0.5, 0.4], redDust: [0.66, 0.38, 0.25], paleDust: [0.76, 0.69, 0.56], snow: [0.86, 0.94, 1.06], smoke: [0.82, 0.82, 0.84] };
+const NIGHT_DUST = new THREE.Color(0.36, 0.42, 0.62);   // „Schnell“ hat keine Farbkorrektur, dort wäre der Staub nachts sonst zu hell und zu warm
+// Staubfahnen: n Menge, a Deckkraft, life Dauer, size/grow Größe, rise/grav steigt oder sinkt, drag bremst die Wolke ab, wide seitlich, stone Anteil Steine
+const PLUME = {
+  dust: { n: 2.4, a: 0.3, life: 1.9, size: 0.5, grow: 1.5, rise: 0.9, grav: -0.05, drag: 2.2, wide: 0.9, stone: 0.5 },
+  redDust: { n: 3.6, a: 0.36, life: 3.0, size: 0.6, grow: 1.7, rise: 1.2, grav: -0.12, drag: 1.9, wide: 1.1, stone: 0.3 },
+  paleDust: { n: 3.5, a: 0.34, life: 2.8, size: 0.55, grow: 1.6, rise: 1.1, grav: -0.1, drag: 2.0, wide: 1.0, stone: 0.7 },
+  snow: { n: 3.6, a: 0.32, life: 1.7, size: 0.5, grow: 1.5, rise: 1.5, grav: 0.7, drag: 2.1, wide: 1.2, stone: 0 },
+  smoke: { n: 1, a: 0.32, life: 2.4, size: 0.45, grow: 1.5, rise: 0.7, grav: -0.25, drag: 2.4, wide: 0.3, stone: 0 },
+  spray: { n: 1, a: 0.16, life: 0.8, size: 0.4, grow: 1.5, rise: 0.9, grav: 0.8, drag: 2.0, wide: 0.7, stone: 0 },
+};
+const SPRAYC = [0.8, 0.84, 0.88], LEAFC = [[0.8, 0.45, 0.12], [0.85, 0.65, 0.18], [0.6, 0.3, 0.1]], _sd = [1, -1];
 const DIRT = { v: 0 };
 const DIRTC = { dust: [0.34, 0.25, 0.16], redDust: [0.5, 0.29, 0.18], paleDust: [0.62, 0.56, 0.45], snow: [0.85, 0.88, 0.92], smoke: [0.3, 0.27, 0.22] };
 const CARDIRTC = { dust: [0.2, 0.145, 0.085], redDust: [0.38, 0.17, 0.085], paleDust: [0.46, 0.39, 0.28], snow: [0.72, 0.75, 0.79], smoke: [0.13, 0.115, 0.095] };   // Dreck am Auto: dunkler und satter als auf der Linse, passend zum Boden
@@ -4226,33 +4302,40 @@ function effects(dt) {
     leafT -= dt; if (leafT <= 0) { leafT = TH.snowfall ? 0.012 : 0.05;
       const a = Math.random() * 6.28, d = 5 + Math.random() * 24, x = camera.position.x + Math.cos(a) * d + car.vx * 0.6, z = camera.position.z + Math.sin(a) * d + car.vz * 0.6;
       if (TH.snowfall) emit(MUD, x, camera.position.y + 2 + Math.random() * 7, z, (Math.random() - 0.5) * 1.2, -1.4, (Math.random() - 0.5) * 1.2, 5, 0.035, 0, 1, 1, 1, 0.85, 0.05, 0.3);
-      else { const c = [[0.8, 0.45, 0.12], [0.85, 0.65, 0.18], [0.6, 0.3, 0.1]][Math.random() * 3 | 0]; emit(MUD, x, camera.position.y + 3 + Math.random() * 6, z, (Math.random() - 0.5) * 1.5, -0.6, (Math.random() - 0.5) * 1.5, 7, 0.12, 0, c[0], c[1], c[2], 0.95, 0.15, 0.4); }
+      else { const c = [[0.8, 0.45, 0.12], [0.85, 0.65, 0.18], [0.6, 0.3, 0.1]][Math.random() * 3 | 0]; emit(MUD, x, camera.position.y + 3 + Math.random() * 6, z, (Math.random() - 0.5) * 1.5, -0.6, (Math.random() - 0.5) * 1.5, 7, 0.12, 0, c[0], c[1], c[2], 0.95, 0.15, 0.4, 3); }
     }
   }
   if (car.air) { for (let k = 0; k < 4; k++) SKID.cut(k); return; }
   const slide = Math.abs(car.slipR) * 3 + car.spin * 1.5 + (car.hb && sp > 3 ? 0.8 : 0) + car.lock;
   const onAsph = TH.surf === 'asphalt' && car.surf === 0 && !car.ice;
-  const kind = onAsph ? 'smoke' : car.surf > 0 && TH.surf === 'asphalt' ? (TH.road === 'tarmacSnow' ? 'snow' : 'dust') : TH.particles;
-  const pc = PCOL[kind] || PCOL.dust;
-  // Staub / Schnee / Reifenrauch
-  const heavy = kind === 'redDust' || kind === 'paleDust' ? 1.5 : kind === 'snow' ? 0.65 : 1;
-  const dustRate = onAsph ? slide * slide * 14 * clamp(sp / 10, 0, 1) : (sp * (car.surf === 0 ? 0.55 : 0.35) + slide * 12) * heavy;
-  const nD = dustRate * (S.gfx === 'low' ? 0.45 : 0.7) * dt + Math.random();
-  for (let k = 0; k < Math.floor(nD); k++) {
-    const w = 2 + (k & 1); wheelWorld(w, _v);
-    const c = 0.92 + Math.random() * 0.16;
-    emit(DUST, _v.x, _v.y + 0.25, _v.z, car.vx * 0.25 + (Math.random() - 0.5) * 2.5, 0.6 + Math.random() * 1.2, car.vz * 0.25 + (Math.random() - 0.5) * 2.5, (2.2 + Math.random() * 1.8) * (heavy > 1 ? 1.3 : 1), (0.9 + Math.random() * 0.6) * (onAsph ? 0.6 : 1), 1.3 + sp * 0.03, pc[0] * c, pc[1] * c, pc[2] * c, (0.22 + clamp(sp / 40, 0, 0.2)) * (onAsph ? 0.6 : kind === 'snow' ? 0.55 : 1) * (sp < 8 ? 0.5 : 1), -0.15, 1.2);
-  }
-  // Brocken: Matsch, Steine, Schneeklumpen (auf Asphalt nicht)
+  const kind = onAsph ? 'smoke' : car.ice ? 'snow' : TH.surf === 'asphalt' ? (TH.road === 'tarmacSnow' ? 'snow' : 'dust') : TH.particles;
+  const pc = PCOL[kind] || PCOL.dust, low = S.gfx === 'low', q = low ? 0.6 : 1, R = Math.random;
+  // Staubfahne je Untergrund. Das Auto reißt die Luft mit: die Wolken starten fast so schnell wie das Auto, bleiben dann zurück und wehen seitlich weg
+  const F = onAsph ? PLUME.smoke : PLUME[kind] || PLUME.dust, v01 = clamp(sp / 32, 0, 1);
+  const rate = onAsph ? slide * slide * 34 * clamp(sp / 10, 0, 1) : (car.ice ? 0.4 : 1) * F.n * (sp * (car.surf === 0 ? 1.25 : 1) + slide * 20);
+  const puffs = (n, col, P, a, rise, wide) => { for (let k = 0; k < Math.floor(n + R()); k++) {
+    const w = R() < 0.72 ? 2 + (R() < 0.5 ? 1 : 0) : R() < 0.5 ? 1 : 0, back = R() * dt; wheelWorld(w, _v);
+    const side = w & 1 ? _sd[1] : _sd[0], out = (wide * (0.5 + R()) + slide * 0.6) * side, drag = P.drag * (0.8 + 0.4 * R()), c = 0.9 + R() * 0.18, big = 0.7 + 0.6 * R(), carry = 0.62 + 0.3 * R();
+    emit(DUST, _v.x - car.vx * back + (R() - 0.5) * 0.3, _v.y + 0.1 + 0.2 * R(), _v.z - car.vz * back + (R() - 0.5) * 0.3, car.vx * carry + ch * out + (R() - 0.5) * 1.6, rise * (0.4 + R()), car.vz * carry - sh * out + (R() - 0.5) * 1.6,
+      P.life * (0.6 + 0.8 * R()), P.size * big, P.grow * big * (0.7 + 0.5 * v01), col[0] * c, col[1] * c, col[2] * c, a, P.grav, drag, undefined, _v.y - 0.03); } };
+  wheelWorld(0, _v); _sd[0] = (_v.x - car.x) * ch - (_v.z - car.z) * sh > 0 ? 1 : -1; _sd[1] = -_sd[0];
+  puffs(rate * q * dt, pc, F, F.a * (0.55 + 0.45 * v01) * (sp < 8 && slide < 0.5 ? 0.6 : 1) * (low ? 1.25 : 1), F.rise * (0.7 + 0.6 * v01), F.wide);
+  // nasser Asphalt (Nebel, Wolken): feine Gischt hinter den Rädern
+  if (onAsph && TH.wet && (STG.light === 'fog' || STG.light === 'overcast') && sp > 9) puffs(sp * 1.8 * q * dt, SPRAYC, PLUME.spray, PLUME.spray.a * v01, 0.9, 0.7);
+  // Kleinteile: Steine, Erdklumpen, Schneebrocken; auf Asphalt nur Laub
   if (!onAsph) {
-    const mudRate = (car.spin * 70 + slide * 35 + sp * (car.surf === 0 ? 0.6 : 1.6)) * (car.thr > 0.2 ? 1 : 0.4) * (kind === 'snow' ? 1.3 : 1);
-    const nM = mudRate * dt + Math.random();
-    const mc = kind === 'snow' ? [0.92, 0.94, 0.98] : kind === 'redDust' ? [0.45, 0.24, 0.14] : kind === 'paleDust' ? [0.6, 0.55, 0.46] : [0.2, 0.15, 0.1];
+    const nM = (car.spin * 70 + slide * 35 + sp * (car.surf === 0 ? 0.7 : 1.6)) * (car.thr > 0.2 ? 1 : 0.4) * (kind === 'snow' ? 1.3 : 1) * dt + R(), snow = kind === 'snow';
+    const mc = snow ? [0.92, 0.94, 0.98] : kind === 'redDust' ? [0.45, 0.24, 0.14] : kind === 'paleDust' ? [0.6, 0.55, 0.46] : [0.24, 0.19, 0.13];
     for (let k = 0; k < Math.floor(nM); k++) {
-      const w = Math.random() < 0.7 ? 2 + (k & 1) : (k & 1); wheelWorld(w, _v);
-      const back = 2 + sp * 0.18 + car.spin * 6;
-      emit(MUD, _v.x, _v.y + 0.15, _v.z, car.vx * 0.5 - sh * back + (Math.random() - 0.5) * 2, 1 + Math.random() * 3.5, car.vz * 0.5 - ch * back + (Math.random() - 0.5) * 2, 1.2, 0.07 + Math.random() * 0.06, 0, mc[0], mc[1], mc[2], 1, 9.8, 0.3);
+      const w = R() < 0.7 ? 2 + (k & 1) : (k & 1); wheelWorld(w, _v);
+      const back = 2 + sp * 0.18 + car.spin * 6, c = 0.75 + 0.5 * R(), stone = !snow && R() < F.stone, s0 = snow ? 0.06 + R() * R() * 0.13 : stone ? 0.04 + R() * R() * 0.08 : 0.05 + R() * 0.07;
+      emit(MUD, _v.x, _v.y + 0.12, _v.z, car.vx * 0.55 - sh * back + (R() - 0.5) * 2.6, 1 + R() * 3.6, car.vz * 0.55 - ch * back + (R() - 0.5) * 2.6, 1.1, s0, 0, mc[0] * c, mc[1] * c, mc[2] * c, 1, 9.8, 0.3, stone ? 1 : 2);
     }
+    // Pulverschnee glitzert in der Sonne
+    if (snow && !low) for (let k = 0; k < Math.floor(sp * 0.9 * dt + R()); k++) { wheelWorld(2 + (k & 1), _v); emit(MUD, _v.x + (R() - 0.5), _v.y + 0.2 + R() * 0.5, _v.z + (R() - 0.5), car.vx * 0.7 + (R() - 0.5) * 4, 0.8 + R() * 2.2, car.vz * 0.7 + (R() - 0.5) * 4, 0.9 + R() * 0.9, 0.02 + R() * 0.025, 0, 1.5, 1.52, 1.6, 0.9, 1.6, 1.9, 0); }
+  } else if (TH.leaves && sp > 9) for (let k = 0; k < Math.floor(sp * 0.22 * q * dt + R()); k++) {
+    const c = LEAFC[R() * 3 | 0]; wheelWorld(2 + (k & 1), _v);
+    emit(MUD, _v.x + (R() - 0.5) * 1.2, _v.y + 0.08, _v.z + (R() - 0.5) * 1.2, car.vx * 0.6 + (R() - 0.5) * 4, 1.2 + R() * 2.4, car.vz * 0.6 + (R() - 0.5) * 4, 1.6 + R(), 0.08 + R() * 0.06, 0, c[0], c[1], c[2], 1, 2.2, 1.7, 3);
   }
   // Reifenspuren
   for (let k = 0; k < 4; k++) {
@@ -4583,12 +4666,12 @@ function render(dt) {
   // Echtzeitschatten (nur vom Auto) nur auf Boden in seiner Nähe berechnen
   if (car && W.road) { const s0 = car.q.s; for (const m of W.road) m.receiveShadow = m.userData.a < s0 + 40 && m.userData.b > s0 - 40; for (const m of W.terr) m.receiveShadow = Math.abs(m.userData.c.x - cx) < 110 && Math.abs(m.userData.c.z - cz) < 110; }
   // Gelände-Kacheln, die ganz im Nebel liegen, gar nicht erst zeichnen
-  const td = (2.6 / scene.fog.density + 115) ** 2;
+  const td = (2.6 / scene.fog.density + 200) ** 2;
   for (const m of W.terr) { const c = m.userData.c; m.visible = (c.x - camera.position.x) ** 2 + (c.z - camera.position.z) ** 2 < td; }
   for (const Z of W.crowd) { const vis = !car || Math.abs((Z.a + Z.b) / 2 - car.q.s) < 450; for (const im of Z.ims) im.visible = vis;
     // Arme sind nur bei Zuschauern nahe am Auto ausgeklappt, die Fotoapparate ab ~200 m kleiner als ein Bildpunkt
     if (vis && car) { const s0 = car.q.s; Z.ims[3].visible = Z.b > s0 - 100 && Z.a < s0 + 140; Z.ims[4].visible = Z.b > s0 - 220 && Z.a < s0 + 220; } }
-  const lightC = DUST.m.uniforms.uLight.value; lightC.setRGB(0.95, 0.9, 0.82).multiplyScalar((0.7 + 0.3 * sunV) * (NIGHT ? 0.42 : 1)); MUD.m.uniforms.uLight.value.copy(lightC);
+  const lightC = DUST.m.uniforms.uLight.value; lightC.setRGB(0.95, 0.9, 0.82).multiplyScalar((0.7 + 0.3 * sunV) * (NIGHT ? 0.42 : 1)); if (NIGHT && S.gfx === 'low') lightC.multiply(NIGHT_DUST); MUD.m.uniforms.uLight.value.copy(lightC); DUST.m.uniforms.uSunI.value = MUD.m.uniforms.uSunI.value = NIGHT ? 0.35 : 0.25 + 0.75 * sunV;
   renderer.info.autoReset = false; renderer.info.reset();
   if (composer) {
     const gu = gradePass.uniforms; gu.uTime.value = (gu.uTime.value + dt) % 100;
@@ -5318,9 +5401,9 @@ async function boot() {
   carObj = await loadCar(CARS[S.car]); carObj.cock = buildCockpit(carObj.bodyG, CARS[S.car], carObj.info); setupHeadlights();
   placeCar(T.START - 2.6);
   setLoad(0.95, 'Letzte Handgriffe …'); await frame();
-  DUST = makeParticles(S.gfx === 'low' ? 600 : 1400, TEX.puff(), false);
-  MUD = makeParticles(1600, TEX.puff(), false);
-  FIRE = makeParticles(260, TEX.puff(), true);
+  DUST = makeParticles(S.gfx === 'low' ? 500 : 1200, TEX.clouds(), 'cloud');
+  MUD = makeParticles(1600, TEX.bits(), 'bit');
+  FIRE = makeParticles(260, TEX.puff(), 'fire');
   buildTach(); applyBtnLayout(); SEL.rally = STG.rally; SEL.stage = STG.idx; SEL.cat = catOf(S.car);
   $('#ver').textContent = 'Rally Racing ' + VERSION;
   menuCam(0); updCarVisual(0); renderer.compile(scene, camera);

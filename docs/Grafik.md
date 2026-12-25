@@ -1,12 +1,12 @@
 ---
 tags: [rally, grafik, shader, threejs]
 erstellt: 2026-12-11
-version: v14.31
+version: v14.32
 ---
 # Grafik (Shader und Bildnachbearbeitung)
 
-Was das Spiel an Grafik-Effekten hat, was mit v14.23 bis v14.31 dazugekommen ist, wo man es einstellt und was es kostet.
-Stand: bis v14.27 seit dem 24.12.2026 auf `main`, v14.28 und v14.29 seit dem 25.12.2026. v14.30 ebenfalls seit dem 25.12.2026. v14.31 liegt auf dem Arbeitszweig.
+Was das Spiel an Grafik-Effekten hat, was mit v14.23 bis v14.32 dazugekommen ist, wo man es einstellt und was es kostet.
+Stand: bis v14.27 seit dem 24.12.2026 auf `main`, v14.28 und v14.29 seit dem 25.12.2026. v14.30 und v14.31 ebenfalls seit dem 25.12.2026. v14.32 liegt auf dem Arbeitszweig.
 
 ## Ausgangslage (bis v14.22)
 Das Spiel hatte schon viel: three.js 0.160, HDR-Bild mit ACES-Tonemapping, Himmel aus dem three.js-Himmelsmodell (einmal pro Etappe in eine Würfeltextur gebacken),
@@ -119,6 +119,9 @@ A · Kenia im Abendlicht, B · das gelbe Kurvenschild aus dem Spiel, C · Quattr
 ## Stellschrauben (alle in `index.html`)
 | Wert | Wo | Wirkung |
 |---|---|---|
+| `PLUME`, `PCOL` | vor `effects` | Menge, Deckkraft und Größe der Wolken je Untergrund, dazu ihre Farbe |
+| `NIGHT_DUST` | vor `PLUME` | Helligkeit und Farbe des Staubs nachts auf „Schnell“ |
+| `BODY_DIRT` | Autolack | Verlauf des Schmutzes; 1,15 m = wie weit er vom Heck nach vorn reicht |
 | `LIGHTS` → `sky` | Abschnitt „Himmel“ | Himmelsverlauf je Lichtstimmung: Zenit, Mitte, Horizont (zugleich Nebelfarbe), Schein um die Sonne |
 | `HAZE_GROUND` | vor `ENV_GROUND` | Farbe des fernen Landes je Boden |
 | `woods` | `THEMES` | Höhe der bewaldeten Hügel am Horizont |
@@ -183,6 +186,20 @@ Das Auto schien zu schweben: Der alte Schatten war ein blasses Oval, ausgerechne
 - Bleibt: Die vordere Dachkante mit dem Aufkleber flimmert in „Schnell“ und „Schön“ leicht, das ist Kantenflimmern und keine Spiegelung.
 
 **Tempo:** gegen v14.28 kein klarer Unterschied. „Schön“ lag im ersten Durchgang 5 bis 14 % langsamer, im zweiten zwischen 22 % schneller und 4 % langsamer; die Messung streut also zu stark für eine genaue Zahl. „Schnell“ (ein Durchgang): −3 bis +8 %.
+
+## Neu in v14.32: Schmutz am Heck, Staub und Schnee
+| Was | Ursache / vorher | Jetzt |
+|---|---|---|
+| **Harte Schmutzkante** an der Heckklappe | Schmutz hing an der Richtung der Fläche: senkrecht dreckig, waagerecht sauber | Schmutz nimmt mit dem Abstand vom Wagenende ab (`uRearZ`) und läuft über Klappe, Spoiler und Seiten weich aus |
+| **Leuchten stechen heraus** | sie leuchteten unter dem Dreck unverändert weiter | Rücklichter und Scheinwerfer werden mit dem Schmutz matter, Bremsen bleibt erkennbar |
+| **Staub, Schnee, Reifenrauch** | wenige runde Bälle | unregelmäßige Wolken an allen vier Rädern, Sonnenseite warm, Schattenseite kühl, laufen am Boden weich aus und zerfasern |
+| **Kleinteile** | kleine Punkte | drehende Steine, Erdklumpen, Schneebrocken; Laub auf Herbstasphalt; Glitzern im Schnee; Gischt auf nassem Asphalt |
+| **Senkrechte Kante am Horizont** (Griechenland SS1, auch schon in v14.31) | Geländekacheln wurden im Dunst sichtbar abgeschnitten | fernes Gelände sinkt im Dunst unter den Horizont |
+
+Geprüft: Heck aller 17 Autos, alle 30 Etappen aus Fahrersicht, Menü, Cockpit und Nacht in allen drei Grafikstufen, PS1/PS2-Wechsel im Rennen auf PC und in Handy-Ansicht. Danach kam noch die Staubfarbe auf „Schnell“ dazu, damit wurden 8 Etappen auf „Schnell“ und eine auf „Schön“ nachgeprüft. Bildzeit auf „Schön“ gegenüber v14.31 im Vergleichslauf (Software-Grafik): Finnland +1 %, Schweden −3 %, Monte-Carlo +4 %. Gemessen wurde kurz nach dem Losfahren, ein langer Drift in voller Wolke kann mehr kosten. Nicht auf einem echten Handy geprüft.
+
+![Links v14.31, rechts v14.32](grafik-v14.32/schmutz-und-aufwirbelung.jpg)
+![Heck aller Autos, verschmutzt](grafik-v14.32/alle-autos-heck.jpg)
 
 ## Neu in v14.31: unschöne Übergänge
 | Was störte | Ursache | Lösung |
