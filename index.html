@@ -686,7 +686,7 @@ body.pad #touch{display:none!important}
 
 <div id="loading"><div class="logo"><span class="a" style="font-size:60px">RALLY</span><span class="b" style="font-size:36px">RACING</span></div><div id="loadBar"><i></i></div><div id="loadTxt">Lade …</div></div>
 <div id="rotate"><div style="font-size:60px">⟳</div>Bitte das Handy quer halten</div>
-<div class="ver" id="ver">Rally Racing v14.30</div>
+<div class="ver" id="ver">Rally Racing v14.31</div>
 
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
 <script type="module">
@@ -1205,7 +1205,7 @@ const THEMES = {
   sweden: {
     surf: 'snow', mu: [0.6, 0.53, 0.42], roll: 0.03, rough: 0.6, drift: 1.35,
     gen: { p: [0.3, 0.3, 0.22, 0.1, 0.08], rS: 1.15, stS: 1.1 }, crests: { n: 6, A: [1.2, 2.2] }, hills: 0.8, slope: 0.1, width: 3.7,
-    trees: { spruceS: 0.68, pineS: 0.17, birchS: 0.15 }, dens: 0.95, under: 'snow', rocks: 60, banks: true, snowfall: true,
+    trees: { spruceS: 0.68, pineS: 0.17, birchS: 0.15 }, dens: 0.95, under: 'snow', rocks: 60, mountains: 0x7f90a6, woods: 75, banks: true, snowfall: true,
     ground: 'snow', road: 'snow', particles: 'snow', skid: 0x6a7280, crowd: 0.9,
   },
   kenya: {
@@ -1223,13 +1223,13 @@ const THEMES = {
   ce: {
     surf: 'asphalt', mu: [1.26, 0.72, 0.6], roll: 0.011, rough: 0.35, drift: 1.05,
     gen: { p: [0.2, 0.3, 0.28, 0.12, 0.1], rS: 0.9, stS: 0.85 }, crests: { n: 3, A: [0.6, 1.2] }, hills: 1.0, slope: 0.105, width: 3.25,
-    amb: 1.45, trees: { spruce: 0.58, beech: 0.3, birch: 0.12 }, dens: 0.85, under: 'autumn', rocks: 160, wet: true, leaves: true,
+    amb: 1.45, trees: { spruce: 0.58, beech: 0.3, birch: 0.12 }, dens: 0.85, under: 'autumn', rocks: 160, mountains: 0x4c5a44, woods: 130, wet: true, leaves: true,
     ground: 'forest', road: 'tarmac', particles: 'smoke', skid: 0x111111, crowd: 1.0,
   },
   finland: {
     surf: 'gravel', mu: [0.88, 0.75, 0.6], roll: 0.02, rough: 0.9, drift: 1.05,
     gen: { p: [0.4, 0.32, 0.18, 0.06, 0.04], rS: 1.25, stS: 1.1 }, crests: { n: 9, A: [1.7, 2.9] }, hills: 0.9, slope: 0.105, width: 3.4,
-    amb: 1.25, trees: { spruce: 0.42, pine: 0.28, birchG: 0.3 }, dens: 0.9, under: 'summer', rocks: 220, lakes: true,
+    amb: 1.25, trees: { spruce: 0.42, pine: 0.28, birchG: 0.3 }, dens: 0.9, under: 'summer', rocks: 220, mountains: 0x3c5a44, woods: 70, lakes: true,
     ground: 'forestG', road: 'gravel', particles: 'dust', skid: 0x3a2a1a, crowd: 1.0,
   },
 };
@@ -1614,7 +1614,10 @@ const World = (() => {
       sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWP; attribute vec2 aLit; varying vec2 vLit; attribute float aRd; varying float vRd;')
         .replace('#include <worldpos_vertex>', '#include <worldpos_vertex>\nvWP = (modelMatrix * vec4(transformed,1.0)).xyz; vLit = aLit; vRd = aRd;');
       sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vRd; uniform sampler2D tDetail, tGround; uniform float uDS, uDA, uSnow; varying vec3 vWP; varying vec2 vLit;')
+        .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>' + (o.road ? '\nroughnessFactor = mix(roughnessFactor, 1.0, offK);' : ''))
+        .replace('#include <lights_physical_fragment>', '#include <lights_physical_fragment>' + (o.road ? '\nmaterial.specularColor *= 1.0 - offK; material.specularF90 *= 1.0 - offK;   // Böschung so matt wie das Gelände, sonst weiße Glanzstreifen im Gegenlicht' : ''))
         .replace('#include <map_fragment>', `#include <map_fragment>
+          float offK = 0.0;
           { float dt = texture2D(tDetail, vWP.xz * uDS).g + texture2D(tDetail, vWP.xz * uDS * 3.7).g * 0.5;
             ${o.ground ? `float ge = ${o.road ? 'abs(vMapUv.x - 0.5) * 19.2 - 3.6' : 'max(vRd, 0.3)'}, gl = texture2D(tDetail, vWP.xz * 0.012).g;
             if (ge > 0.2) {
@@ -1626,7 +1629,7 @@ const World = (() => {
                 gc = mix(gc, vec3(dot(gc, vec3(0.3, 0.59, 0.11))) * vec3(1.02, 1.0, 0.96), 0.4) * mix(0.85, 0.5, smoothstep(-0.22, 0.0, cv)); float sn = smoothstep(-0.02, 0.13, cv);
                 vec3 sc = mix(vec3(0.60, 0.67, 0.78), vec3(0.86, 0.89, 0.94), smoothstep(0.0, 0.34, cv + (dt - 0.75) * 0.3));
                 gc = mix(gc, sc, sn); }` : ''}
-              diffuseColor.rgb = mix(diffuseColor.rgb, gc, ${o.road ? 'smoothstep(0.6, 2.3, ge + (gm - 0.5) * 2.2 + (gf - 0.5) * 1.2)' : '1.0'}); }` : ''}
+              offK = ${o.road ? 'smoothstep(0.6, 2.3, ge + (gm - 0.5) * 2.2 + (gf - 0.5) * 1.2)' : '1.0'}; diffuseColor.rgb = mix(diffuseColor.rgb, gc, offK); }` : ''}
             diffuseColor.rgb *= mix(1.0, dt * 1.3 + 0.2, uDA); }` + (spark ? `
           #if NUM_DIR_LIGHTS > 0
           { // Schnee glitzert in der Sonne: einzelne Kristalle blitzen je nach Blickwinkel auf (nur nah an der Kamera, nur auf hellem Schnee, nicht im Schatten)
@@ -1638,7 +1641,7 @@ const World = (() => {
           #endif` : ''));
       patchLit(sh, 'vLit.x', 'vLit.y');
     };
-    mat.customProgramCacheKey = () => 'ground6' + (spark ? 's' : '') + (o.ground ? 'g' : '') + (o.road ? 'r' : '') + (o.snow ? 'w' : '') + (o.hq ? 'h' : '');
+    mat.customProgramCacheKey = () => 'ground7' + (spark ? 's' : '') + (o.ground ? 'g' : '') + (o.road ? 'r' : '') + (o.snow ? 'w' : '') + (o.hq ? 'h' : '');
     return mat;
   }
   const addDetail = (mat, d, s, a) => groundMat(mat, d, s, a);
@@ -1977,7 +1980,7 @@ const World = (() => {
     const near = new Set(), NC2 = 80;
     for (let i = 0; i < T.n; i += 12) { const cx = Math.floor(T.x[i] / NC2), cz = Math.floor(T.z[i] / NC2); for (let a = -4; a <= 4; a++) for (let b = -4; b <= 4; b++) near.add((cx + a) + ',' + (cz + b)); }
     const terrMat = groundMat(new THREE.MeshLambertMaterial({ map: texGround, normalMap: texGround.userData.nmap || null, normalScale: new THREE.Vector2(0.9, 0.9), vertexColors: true }), detail, 0.35, snowy ? 0.12 : 0.3, snowy, { ground: texGround, snow: gSnow, hq: gHQ });
-    const CS = 160, SEG = 32, STEP = CS / SEG;
+    const CS = 160, SEG = 32, STEP = CS / SEG, seam = new Map();   // seam: gemeinsame Randpunkte benachbarter Kacheln, für nahtloses Licht
     const q = {};
     const forestFar = (TH.dens ?? 0.85) > 0.6;
     const farCol = TH.ground === 'snow' ? [0.62, 0.68, 0.66] : forestFar ? [0.30, 0.42, 0.26] : null;
@@ -1986,7 +1989,7 @@ const World = (() => {
       if (!ok) continue;
       Track.project(T, X + CS / 2, Z + CS / 2, -1, q); const farC = q.i < 0 || Math.abs(q.lat) > 230;
       const SEGc = farC ? 16 : SEG, STEPc = CS / SEGc;
-      const V = SEGc + 1, pos = new Float32Array(V * V * 3), col = new Float32Array(V * V * 3), uv = new Float32Array(V * V * 2), al = new Float32Array(V * V * 2), rd = new Float32Array(V * V);
+      const V = SEGc + 1, VN = V * V + 4 * V, pos = new Float32Array(VN * 3), col = new Float32Array(VN * 3), uv = new Float32Array(VN * 2), al = new Float32Array(VN * 2), rd = new Float32Array(VN);
       for (let j = 0; j < V; j++) for (let i = 0; i < V; i++) {
         const x = X + i * STEPc, z = Z + j * STEPc;
         Track.project(T, x, z, -1, q);
@@ -2002,7 +2005,23 @@ const World = (() => {
       }
       const idx = []; for (let j = 0; j < SEGc; j++) for (let i = 0; i < SEGc; i++) { const p = j * V + i; idx.push(p, p + V, p + 1, p + 1, p + V, p + V + 1); }
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.BufferAttribute(col, 3)); g.setAttribute('aRd', new THREE.BufferAttribute(rd, 1)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setAttribute('aLit', new THREE.BufferAttribute(al, 2)); g.setIndex(idx); g.computeVertexNormals();
+      // Schürze: der Rand jeder Kachel reicht 3 m nach unten, sonst scheint zwischen grober und feiner Kachel der Himmel durch
+      const nA = g.attributes.normal, sk = [];
+      for (let e = 0; e < 4; e++) for (let i = 0; i < V; i++) {
+        const k = e === 0 ? i : e === 1 ? i * V + V - 1 : e === 2 ? V * V - 1 - i : (V - 1 - i) * V, n = V * V + e * V + i;   // einmal rundherum
+        pos[n * 3] = pos[k * 3]; pos[n * 3 + 1] = pos[k * 3 + 1] - 3; pos[n * 3 + 2] = pos[k * 3 + 2]; rd[n] = rd[k];
+        for (let c = 0; c < 3; c++) col[n * 3 + c] = col[k * 3 + c];
+        for (let c = 0; c < 2; c++) { uv[n * 2 + c] = uv[k * 2 + c]; al[n * 2 + c] = al[k * 2 + c]; }
+        const key = pos[k * 3] + ',' + pos[k * 3 + 2]; let Ls = seam.get(key); if (!Ls) seam.set(key, Ls = []); Ls.push(nA, k, n);
+        if (i < V - 1) { const k1 = e === 0 ? k + 1 : e === 1 ? k + V : e === 2 ? k - 1 : k - V; sk.push(k, k1, n, k1, n + 1, n); }
+      }
+      g.setIndex(idx.concat(sk));
       const m = new THREE.Mesh(g, terrMat); m.receiveShadow = true; m.userData.c = new THREE.Vector3(X + CS / 2, 0, Z + CS / 2); scene.add(m); W.terr.push(m);
+    }
+    for (const Ls of seam.values()) {   // Normalen am Rand mitteln: keine Lichtkante zwischen den Kacheln
+      let x = 0, y = 0, z = 0; const own = new Set();
+      for (let i = 0; i < Ls.length; i += 3) { const nA = Ls[i], k = Ls[i + 1]; if (own.has(nA)) continue; own.add(nA); x += nA.getX(k); y += nA.getY(k); z += nA.getZ(k); }
+      const l = Math.hypot(x, y, z) || 1; for (let i = 0; i < Ls.length; i += 3) { Ls[i].setXYZ(Ls[i + 1], x / l, y / l, z / l); Ls[i].setXYZ(Ls[i + 2], x / l, y / l, z / l); }
     }
 
     // ---------- Bäume als Instanzen (Farbe = Sorte × eingebackene Sonne) ----------
@@ -2044,7 +2063,7 @@ const World = (() => {
       autumn: [[card(TEX.fern('autumn')), 1.6, 3.5, 22, 1.4, [1.0, 2.0]], [card(TEX.grass('green')), 0.4, 0.5, 3.2, 1.8, [0.5, 0.9]]],
       summer: [[card(TEX.fern('summer')), 1.6, 3.5, 22, 1.2, [0.9, 1.8]], [card(TEX.grass('green')), 0.4, 0.5, 3.2, 2.2, [0.5, 1.0]]],
       snow: [[card(TEX.grass('snow')), 2.4, 2.8, 14, 0.7, [0.5, 0.9]]],
-      alpine: [[card(TEX.grass('frost')), 1.4, 2.0, 14, 0.8, [0.25, 0.55]], [card(TEX.fern('autumn')), 1.6, 3.0, 16, 0.2, [0.5, 0.9], [0.5, 0.62, 0.8]]],
+      alpine: [[card(TEX.grass('frost')), 1.4, 2.0, 14, 0.8, [0.25, 0.55]]],
       savanna: [[card(TEX.grass('dry')), 0.5, 0.6, 30, 4.2, [0.7, 1.4]]],
       scrub: [[card(TEX.fern('scrub')), 1.4, 2.0, 22, 1.2, [0.8, 1.5]], [card(TEX.grass('dry')), 0.5, 0.6, 10, 2.0, [0.5, 1.0]]],
     }[TH.under || 'autumn'];
@@ -2169,14 +2188,14 @@ const World = (() => {
       lake.position.set((bd.minx + bd.maxx) / 2, lakeLv, (bd.minz + bd.maxz) / 2); scene.add(lake); W.lake = lake; W.lakeMat = lakeM;
     }
     // Berge am Horizont: Ring um die Kamera (liegt so immer innerhalb der Sichtweite). Hänge mit Relief, Licht- und Schattenseite, Schnee nach Höhe; der Fuß geht ganz in den Dunst über.
-    if (TH.mountains) {
+    if (TH.mountains && !(TH.woods && opt.fogD > 0.005)) {
       let my = 0; for (let i = 0; i < T.n; i += 20) my += T.y[i]; my /= Math.ceil(T.n / 20);
       const alp = TH.ground === 'alpine', ken = opt.themeKey === 'kenya', ngt = opt.night, lowG = opt.gfx === 'low', N = lowG ? 300 : 600;
       const mn = Track.makeNoise(77 + (opt.seed || 0)), ss = THREE.MathUtils.smoothstep, base = new THREE.Color(TH.mountains), fogc = ngt ? new THREE.Color(0x05070c) : new THREE.Color(opt.fog || 0xaabbcc), skyM = new THREE.Color(opt.skyMid || opt.fog || 0xaabbcc), white = new THREE.Color(0xf2f4f8);
       const sd = (opt.sun || new THREE.Vector3(0.5, 0.6, 0.4)).clone(); sd.y = Math.max(0.25, sd.y); sd.normalize();
       const pos = [], col = [], col2 = [], sno = [], idx = [], c = new THREE.Color(), hz = new THREE.Color();
       // Gebirge als echtes Höhenfeld: verzerrtes Gratrauschen, feine Grate nur auf hohen Lagen, Täler bleiben glatt. rug = Schroffheit, top = Gipfelhöhe
-      const top = alp ? 400 : ken ? 170 : 230, rug = alp ? 0.85 : ken ? 0.45 : 0.6, wl = alp ? 880 : 700;
+      const top = alp ? 400 : ken ? 170 : TH.woods || 230, rug = alp ? 0.85 : ken ? 0.45 : TH.woods ? 0.35 : 0.6, landC = new THREE.Color(HAZE_GROUND[TH.ground] || 0x7a7a6a), wl = alp ? 880 : 700;
       const relief = (x, z) => {
         const wx = x + mn(x / 520 + 7, z / 520) * 170, wz = z + mn(x / 520, z / 520 + 19) * 170;
         let h = 0, am = 1, sum = 0, w = 1, f = 1 / wl;
@@ -2188,14 +2207,15 @@ const World = (() => {
         return h * (0.55 + 0.75 * ss(mn(x / 1100 + 3, z / 1100 - 5), -0.45, 0.5));   // ganze Bergstöcke und Sättel dazwischen
       };
       const chain = (r0, r1, M, off, hk, haze) => {
-        const G = []; for (let m = 0; m <= M; m++) { const R = [], t = m / M, r = r0 + (r1 - r0) * t, env = ss(t, 0, 0.72) * 0.88 + 0.12 * t; for (let k = 0; k <= N; k++) { const a = (k % N) / N * Math.PI * 2, x = Math.cos(a) * r, z = Math.sin(a) * r; R.push([x, -110 + 125 * ss(t, 0, 0.2) + relief(x + off, z - off) * 1.25 * top * hk * env, z]); } G.push(R); }
+        const G = []; for (let m = 0; m <= M; m++) { const R = [], t = m / M, r = r0 + (r1 - r0) * t, env = ss(t, 0, 0.72) * 0.88 + 0.12 * t; for (let k = 0; k <= N; k++) { const a = (k % N) / N * Math.PI * 2, x = Math.cos(a) * r, z = Math.sin(a) * r; R.push([x, -110 + 125 * ss(t, 0, 0.2) + relief(x + off, z - off) * 1.25 * top * hk * env + (TH.woods && t > 0.2 ? Math.abs(mn(x * 0.06, z * 0.06)) * 12 + (k * 7919 % 13) * 0.35 : 0), z]); } G.push(R); }
         const b = pos.length / 3, A = new THREE.Vector3(), B = new THREE.Vector3();
         for (let m = 0; m <= M; m++) for (let k = 0; k <= N; k++) {
           const q = G[m][k], l = G[m][(k + N - 1) % N], r = G[m][(k + 1) % N], u = G[Math.min(M, m + 1)][k], d = G[Math.max(0, m - 1)][k];
           A.set(r[0] - l[0], r[1] - l[1], r[2] - l[2]); B.set(u[0] - d[0], u[1] - d[1], u[2] - d[2]); A.cross(B).normalize(); if (A.y < 0) A.negate();
           const e = q[1] / top, sl = Math.max(0, A.dot(sd)), lit = alp ? 0.55 + 0.6 * ss(sl, 0.05, 0.8) : 0.52 + 0.62 * sl, vr = mn(q[0] * 0.012, q[2] * 0.012);
           c.copy(base).multiplyScalar(0.80 + 0.12 * vr + 0.10 * A.y);   // Fels, an steilen Stellen dunkler
-          hz.copy(fogc).lerp(ngt ? fogc : skyM, 0.75 * ss(e, 0, 0.7)); const hf = Math.min(1, haze + (1 - haze) * (1 - ss(e, 0.0, 0.5)));   // Dunst wird nach oben zur Himmelsfarbe, sonst stehen die Berge heller als der Himmel
+          hz.copy(fogc).lerp(ngt ? fogc : skyM, 0.75 * ss(e, 0, 0.7)); const hf = Math.min(1, haze + (1 - haze) * (alp ? 1 - ss(e, 0.0, 0.5) : 1 - ss(e, -0.12, 0.38)));   // Dunst wird nach oben zur Himmelsfarbe, sonst stehen die Berge heller als der Himmel
+          if (!alp) c.lerp(landC, 0.7 * (1 - ss(e, 0.05, 0.45)));   // Vorberge gehen in die Bodenfarbe über
           const shade = o => { c.r *= lit; c.g *= lit * 1.01; c.b *= Math.min(1.12, lit * (alp ? 0.72 : 1.02) + (alp ? 0.34 : 0.06)); if (ngt) c.setRGB(0.012, 0.012, 0.014); c.lerp(hz, hf); o.push(c.r, c.g, c.b); };
           pos.push(q[0], q[1], q[2]); shade(col);
           if (alp) { c.copy(white); shade(col2); sno.push(A.y + vr * 0.14 + 0.12 * e); }   // Schnee bleibt auf flachen Hängen liegen, Wände sind blanker Fels; die Grenze zieht der Shader
@@ -2359,7 +2379,7 @@ const $ = s => document.querySelector(s);
 const $$ = s => document.querySelectorAll(s);
 const clamp = (x, a, b) => x < a ? a : x > b ? b : x;
 const lerp = (a, b, t) => a + (b - a) * t;
-const VERSION = 'v14.30';
+const VERSION = 'v14.31';
 const isTouch = matchMedia('(pointer:coarse)').matches || 'ontouchstart' in window;
 if (isTouch) document.body.classList.add('istouch');
 
@@ -2415,12 +2435,12 @@ scene.add(camera);
 const lightDir = new THREE.Vector3(0.3, 0.8, 0.3);   // Richtung des Sonnenlichts fürs Auto (Höhe begrenzt, damit der Schatten nicht meterweit wegfliegt)
 const sunDir = new THREE.Vector3().setFromSphericalCoords(1, THREE.MathUtils.degToRad(90 - 17), THREE.MathUtils.degToRad(208));
 // Himmel als Farbverlauf je Lichtstimmung (LIGHTS.sky) statt berechneter Atmosphäre: gleiche Farbwelt wie Boden, Bäume und Nebel
-const SkyMat = gain => new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, toneMapped: false, uniforms: { uZ: { value: new THREE.Color() }, uM: { value: new THREE.Color() }, uH: { value: new THREE.Color() }, uG: { value: new THREE.Color() }, uSun: { value: new THREE.Vector3(0, 1, 0) }, uGain: { value: gain }, uDisc: { value: 1 } },
+const SkyMat = gain => new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, toneMapped: false, uniforms: { uZ: { value: new THREE.Color() }, uM: { value: new THREE.Color() }, uH: { value: new THREE.Color() }, uF: { value: new THREE.Color() }, uG: { value: new THREE.Color() }, uSun: { value: new THREE.Vector3(0, 1, 0) }, uGain: { value: gain }, uDisc: { value: 1 } },
   vertexShader: 'varying vec3 vD; void main(){ vD = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-  fragmentShader: `uniform vec3 uZ, uM, uH, uG, uSun; uniform float uGain, uDisc; varying vec3 vD;
+  fragmentShader: `uniform vec3 uZ, uM, uH, uF, uG, uSun; uniform float uGain, uDisc; varying vec3 vD;
     void main(){
       vec3 d = normalize(vD); float y = max(d.y, 0.0), m = max(dot(d, normalize(uSun)), 0.0);
-      vec3 c = mix(uH, uM, smoothstep(0.015, 0.20, y)); c = mix(c, uZ, smoothstep(0.12, 0.62, y));
+      vec3 c = mix(mix(uF, uH, smoothstep(-0.012, 0.03, d.y)), uM, smoothstep(0.015, 0.20, y)); c = mix(c, uZ, smoothstep(0.12, 0.62, y));
       c = mix(c, uG, pow(m, 5.0) * 0.45 * (1.0 - 0.5 * smoothstep(0.0, 0.6, y)));   // warmer Schein auf der Sonnenseite
       c = c * uGain + uG * uDisc * (pow(m, 48.0) * 0.35 + pow(m, 500.0) * 1.6 + smoothstep(0.9993, 0.9997, m) * 9.0);
       gl_FragColor = vec4(c, 1.0);
@@ -2463,6 +2483,14 @@ const NightSkyMat = () => new THREE.ShaderMaterial({ side: THREE.BackSide, depth
     }` });
 const nightSky = new THREE.Mesh(new THREE.SphereGeometry(950, 48, 24), NightSkyMat()), nightSky2 = new THREE.Mesh(new THREE.SphereGeometry(950, 32, 16), NightSkyMat());
 nightSky.visible = nightSky2.visible = false; skyScene.add(nightSky); envScene.add(nightSky2);
+// Landdunst: fernes Land behält einen Teil seiner Bodenfarbe, statt in der hellen Himmelsfarbe zu verschwinden (sonst weißes Band zwischen Kuppe und Bergen)
+const HAZE_GROUND = { snow: 0x9fb0c8, savanna: 0xa89258, dry: 0x9a8662, alpine: 0x9fb0ca, forest: 0x6c7468, forestG: 0x5f7862 };
+// Tonwertkurve von three.js (ACES) auf dem Prozessor, für die Nebelfarbe
+const aces = (c, exp) => {
+  const e = exp / 0.6, r = c.r * e, g = c.g * e, b = c.b * e, f = v => (v * (v + 0.0245786) - 0.000090537) / (v * (0.983729 * v + 0.4329510) + 0.238081);
+  const x = f(0.59719 * r + 0.35458 * g + 0.04823 * b), y = f(0.07600 * r + 0.90834 * g + 0.01566 * b), z = f(0.02840 * r + 0.13383 * g + 0.83777 * b);
+  return new THREE.Color(clamp(1.60475 * x - 0.53108 * y - 0.07367 * z, 0, 1), clamp(-0.10208 * x + 1.10813 * y - 0.00605 * z, 0, 1), clamp(-0.00327 * x - 0.07276 * y + 1.07602 * z, 0, 1));
+};
 const ENV_GROUND = { snow: 0xa8b0bc, savanna: 0x6a5032, dry: 0x6a6048, alpine: 0x4a4c48, forest: 0x2c3524, forestG: 0x2a3a22 };
 function applyLight(key) {
   const L = LIGHTS[key] || LIGHTS.afternoon;
@@ -2477,12 +2505,15 @@ function applyLight(key) {
   // Bodenlicht je Land (Schnee wirft viel Licht zurück)
   const gC = new THREE.Color(L.hemiG); if (TH.ground === 'snow') gC.lerp(new THREE.Color(0x9aa8bc), 0.7); else if (TH.ground === 'savanna' || TH.ground === 'dry') gC.lerp(new THREE.Color(0x7a5a3a), 0.4);
   hemi.groundColor.copy(gC);
-  FOGC.setHex(SK ? SK[2] : L.fog); scene.fog.color.copy(FOGC); fogBase = L.fogD; setFog();
+  FOGC.setHex(SK ? SK[2] : L.fog);
+  if (SK) { const hz = clamp((0.008 - L.fogD) / 0.004, 0, 1); FOGC.lerp(new THREE.Color(HAZE_GROUND[TH.ground] || 0x7a7a6a).multiply(sun.color), (TH.ground === 'alpine' || TH.ground === 'snow' ? 0.15 : 0.55) * hz); for (const sk of [skyB, sky2]) sk.material.uniforms.uF.value.copy(FOGC); }
+  scene.fog.color.copy(FOGC); fogBase = L.fogD; setFog();
   renderer.toneMappingExposure = L.exp; if (BLOOM) { BLOOM.strength = L.night ? 0.12 : 0.24; BLOOM.threshold = L.night ? 0.97 : 0.92; }
   // Nachts in offenen Landschaften (Berge, Savanne): Umgebung deutlich dunkler, Hintergrund nur als Silhouette
   hemi.intensity *= TH.amb || 1;   // Wald: mehr Streulicht, sonst laufen Boden und Straße unter den Kronen zu
   if (NIGHT && ['monte', 'kenya', 'greece'].includes(STG && STG.theme)) { const th = STG.theme, f = th === 'monte' ? 0.5 : th === 'kenya' ? 1.7 : 0.8; sun.intensity *= f; hemi.intensity *= th === 'kenya' ? 1.4 : f + 0.05; FOGC.multiplyScalar(th === 'monte' ? 0.5 : th === 'kenya' ? 0.9 : 0.7); scene.fog.color.copy(FOGC); scene.fog.density *= th === 'monte' ? 1.45 : 1.1; for (const ns of [nightSky, nightSky2]) ns.material.uniforms.uDark.value = 0.55; }
   else for (const ns of [nightSky, nightSky2]) ns.material.uniforms.uDark.value = 1;
+  if (S.gfx === 'low') scene.fog.color.copy(aces(FOGC, L.exp));   // „Schnell“ zeichnet direkt auf den Schirm: dort mischt three.js den Nebel erst nach der Tonwertkurve dazu, Himmel und Berge laufen aber hindurch
   envGround.material.color.setHex(ENV_GROUND[TH.ground] || 0x2c3524); if (NIGHT) envGround.material.color.multiplyScalar(0.1);
   CTREE.value = { savanna: 0.35, dry: 0.5, alpine: 0.8 }[TH.ground] || 1;
   cubeCam.update(renderer, skyScene);
@@ -4663,7 +4694,7 @@ async function loadStage(st, prog = () => { }) {
   WG = new THREE.Group(); scene.add(WG);
   applyLight(STG.light);
   const tb0 = performance.now();
-  W = World.build(T, NOTES, WG, { night: NIGHT, gfx: S.gfx, theme: TH, themeKey: STG.theme, seed: STG.seed, damp: STG.light === 'fog' || STG.light === 'overcast', sun: sunDir.clone(), fog: FOGC.getHex(), skyMid: skyB.material.uniforms.uM.value.getHex(), label: STG.label, banner: STG.rally.name.toUpperCase() + '  ·  ' + STG.label + '  ' + STG.name.toUpperCase() + '  ·' }, prog);
+  W = World.build(T, NOTES, WG, { night: NIGHT, gfx: S.gfx, theme: TH, themeKey: STG.theme, seed: STG.seed, damp: STG.light === 'fog' || STG.light === 'overcast', sun: sunDir.clone(), fog: FOGC.getHex(), fogD: fogBase, skyMid: skyB.material.uniforms.uM.value.getHex(), label: STG.label, banner: STG.rally.name.toUpperCase() + '  ·  ' + STG.label + '  ' + STG.name.toUpperCase() + '  ·' }, prog);
   window.__bt = performance.now() - tb0;
   PROF = Phys.speedProfile(T, Math.min(0.95, T.mu[0] * 0.8));
   WG.traverse(o => { if (o.material && (o.material.envMapIntensity > 0.5 && (o.material.transparent || o.material.normalMap === W.waterN))) o.material.envMap = envMap; });

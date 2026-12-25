@@ -1,12 +1,12 @@
 ---
 tags: [rally, grafik, shader, threejs]
 erstellt: 2026-12-11
-version: v14.30
+version: v14.31
 ---
 # Grafik (Shader und Bildnachbearbeitung)
 
-Was das Spiel an Grafik-Effekten hat, was mit v14.23 bis v14.30 dazugekommen ist, wo man es einstellt und was es kostet.
-Stand: bis v14.27 seit dem 24.12.2026 auf `main`, v14.28 und v14.29 seit dem 25.12.2026. v14.30 ebenfalls seit dem 25.12.2026.
+Was das Spiel an Grafik-Effekten hat, was mit v14.23 bis v14.31 dazugekommen ist, wo man es einstellt und was es kostet.
+Stand: bis v14.27 seit dem 24.12.2026 auf `main`, v14.28 und v14.29 seit dem 25.12.2026. v14.30 ebenfalls seit dem 25.12.2026. v14.31 liegt auf dem Arbeitszweig.
 
 ## Ausgangslage (bis v14.22)
 Das Spiel hatte schon viel: three.js 0.160, HDR-Bild mit ACES-Tonemapping, Himmel aus dem three.js-Himmelsmodell (einmal pro Etappe in eine Würfeltextur gebacken),
@@ -120,6 +120,8 @@ A · Kenia im Abendlicht, B · das gelbe Kurvenschild aus dem Spiel, C · Quattr
 | Wert | Wo | Wirkung |
 |---|---|---|
 | `LIGHTS` → `sky` | Abschnitt „Himmel“ | Himmelsverlauf je Lichtstimmung: Zenit, Mitte, Horizont (zugleich Nebelfarbe), Schein um die Sonne |
+| `HAZE_GROUND` | vor `ENV_GROUND` | Farbe des fernen Landes je Boden |
+| `woods` | `THEMES` | Höhe der bewaldeten Hügel am Horizont |
 | `DUSK_SNOW` | nach `LIGHTS` | derselbe Verlauf für den Sonnenuntergang im Schnee |
 | `amb` | `THEMES` | mehr Streulicht im Wald (Mitteleuropa 1,45, Finnland 1,25) |
 | `top`, `rug`, `wl` | Abschnitt „Berge am Horizont“ | Gipfelhöhe, Schroffheit und Breite der Berge je Land |
@@ -181,6 +183,21 @@ Das Auto schien zu schweben: Der alte Schatten war ein blasses Oval, ausgerechne
 - Bleibt: Die vordere Dachkante mit dem Aufkleber flimmert in „Schnell“ und „Schön“ leicht, das ist Kantenflimmern und keine Spiegelung.
 
 **Tempo:** gegen v14.28 kein klarer Unterschied. „Schön“ lag im ersten Durchgang 5 bis 14 % langsamer, im zweiten zwischen 22 % schneller und 4 % langsamer; die Messung streut also zu stark für eine genaue Zahl. „Schnell“ (ein Durchgang): −3 bis +8 %.
+
+## Neu in v14.31: unschöne Übergänge
+| Was störte | Ursache | Lösung |
+|---|---|---|
+| **Weißes Band** zwischen Hügelkuppe und Bergen, Berge schweben | der Dunst hatte genau die helle Farbe des Himmelshorizonts, fernes Land verschwand darin | Dunst trägt einen Teil der Bodenfarbe (`HAZE_GROUND`), der Himmel geht unter dem Horizont weich hinein (`uF`), Vorberge beginnen in der Bodenfarbe |
+| **Leerer Himmel** hinter Kuppen in Schweden, Mitteleuropa, Finnland | dort gab es keine Ferne | niedrige, bewaldete Hügel am Horizont (`woods`), nicht auf den Nebeletappen |
+| **Dünne helle Linien** im Gelände | Ritzen zwischen grob und fein gerasterten Geländekacheln | Schürze am Rand jeder Kachel, Normalen am Rand gemittelt |
+| **Weiße Glanzstreifen** an der Böschung bei tiefer Sonne | der Randstreifen glänzte wie die Fahrbahn | Glanz endet dort, wo der Boden beginnt (`offK`) |
+| **Lachsfarbener Hang** auf „Schnell“ | Nebel lief dort nicht durch die Tonwertkurve, Himmel und Berge schon | Nebelfarbe wird vorab umgerechnet (`aces`) |
+| **Rostrote Farne im Schnee** (Monte-Carlo) | Herbstfarn im Winterthema | entfernt |
+
+Geprüft: Kuppenblicke in 13 Etappen, dazu alle 30 Etappen aus Fahrersicht (danach kamen noch die Böschung und der Alpendunst dazu, damit wurden 9 Etappen nachgeprüft), alle drei Grafikstufen, PS1/PS2-Wechsel auf PC und Handy-Ansicht, Tempo gleich wie v14.30. Nicht auf einem echten Handy.
+
+![Übergänge vorher und nachher](grafik-v14.31/uebergaenge.jpg)
+![„Schnell“ in der Dämmerung, links vorher](grafik-v14.31/schnell-daemmerung.jpg)
 
 ## Neu in v14.30: eine Farbwelt, neuer Himmel, neue Berge
 Linie: warmes Licht, kühle farbige Schatten, gedeckte Töne, keine Etappe nur in einer Farbe.
