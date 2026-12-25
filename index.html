@@ -686,7 +686,7 @@ body.pad #touch{display:none!important}
 
 <div id="loading"><div class="logo"><span class="a" style="font-size:60px">RALLY</span><span class="b" style="font-size:36px">RACING</span></div><div id="loadBar"><i></i></div><div id="loadTxt">Lade …</div></div>
 <div id="rotate"><div style="font-size:60px">⟳</div>Bitte das Handy quer halten</div>
-<div class="ver" id="ver">Rally Racing v14.28</div>
+<div class="ver" id="ver">Rally Racing v14.29</div>
 
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
 <script type="module">
@@ -2333,7 +2333,7 @@ const $ = s => document.querySelector(s);
 const $$ = s => document.querySelectorAll(s);
 const clamp = (x, a, b) => x < a ? a : x > b ? b : x;
 const lerp = (a, b, t) => a + (b - a) * t;
-const VERSION = 'v14.28';
+const VERSION = 'v14.29';
 const isTouch = matchMedia('(pointer:coarse)').matches || 'ontouchstart' in window;
 if (isTouch) document.body.classList.add('istouch');
 
@@ -2357,14 +2357,20 @@ const setLoad = (p, t) => { $('#loadBar i').style.width = (p * 100) + '%'; if (t
 const frame = () => new Promise(r => { let done = false; const f = () => { if (!done) { done = true; r(); } }; requestAnimationFrame(f); setTimeout(f, 150); });
 
 // ---------- PS1-Modus ----------
-// Ecken rasten auf ganze Bildpunkte ein (die Konsole kannte keine Bruchteile, daher das typische Zittern), Texturen grob und ungefiltert. Muss vor dem ersten Shader feststehen, deshalb lädt der Wechsel neu.
-const PS1 = S.crt === 1;
-if (PS1) {
+// Ecken rasten auf ganze Bildpunkte ein (die Konsole kannte keine Bruchteile, daher das typische Zittern), Texturen grob und ungefiltert.
+// Steckt in allen eingebauten Materialien und hängt nur an einem gemeinsamen Wert (PXU.x = 0: aus): Umschalten geht mitten im Rennen, ohne neue Shader.
+const PXU = { x: 0, y: 120 };   // Raster der Ecken; schlichtes Objekt, damit three.js es je Material teilt statt kopiert
+{
   const C = THREE.ShaderChunk;
-  C.project_vertex += `\n#ifndef NOSNAP\n  if (projectionMatrix[3][3] == 0.0 && gl_Position.w > 0.3) { vec2 pg = vec2(${(120 * innerWidth / innerHeight).toFixed(1)}, 120.0); gl_Position.xy = floor(gl_Position.xy / gl_Position.w * pg + 0.5) / pg * gl_Position.w; }\n#endif\n`;
-  C.map_fragment = C.map_fragment.replace('texture2D( map, vMapUv )', 'textureGrad( map, (floor(vMapUv * pxN) + 0.5) / pxN, dFdx(vMapUv), dFdy(vMapUv) )').replace('#ifdef USE_MAP', '#ifdef USE_MAP\n  vec2 pxN = vec2(textureSize(map, 0)); pxN = max(vec2(8.0), floor(pxN * (pxN.x > 500.0 ? 0.375 : 0.25)));');
+  for (const k in THREE.ShaderLib) if (THREE.ShaderLib[k].uniforms) THREE.ShaderLib[k].uniforms.uPX = { value: PXU };
+  C.common += '\nuniform vec2 uPX;\n';
+  C.project_vertex += `\n#ifndef NOSNAP\n  if (uPX.x > 0.5 && projectionMatrix[3][3] == 0.0 && gl_Position.w > 0.3) gl_Position.xy = floor(gl_Position.xy / gl_Position.w * uPX + 0.5) / uPX * gl_Position.w;\n#endif\n`;
+  C.map_fragment = C.map_fragment.replace('vec4 sampledDiffuseColor = texture2D( map, vMapUv );', `vec4 sampledDiffuseColor;
+  if (uPX.x > 0.5) { vec2 pxN = vec2(textureSize(map, 0)); pxN = max(vec2(8.0), floor(pxN * (pxN.x > 500.0 ? 0.375 : 0.25))); sampledDiffuseColor = textureGrad(map, (floor(vMapUv * pxN) + 0.5) / pxN, dFdx(vMapUv), dFdy(vMapUv)); }
+  else sampledDiffuseColor = texture2D(map, vMapUv);`);
 }
-const HQCAR = S.gfx !== 'low' && !PS1;
+const HQCAR = S.gfx !== 'low';
+let fogBase = 0.004; const setFog = () => { scene.fog.density = (S.crt === 1 ? 1.45 : S.gfx === 'low' ? 1.2 : 1) * fogBase; };
 
 // ---------- Renderer ----------
 const canvas = $('#gl');
@@ -2447,7 +2453,7 @@ function applyLight(key) {
   // Bodenlicht je Land (Schnee wirft viel Licht zurück)
   const gC = new THREE.Color(L.hemiG); if (TH.ground === 'snow') gC.lerp(new THREE.Color(0x9aa8bc), 0.7); else if (TH.ground === 'savanna' || TH.ground === 'dry') gC.lerp(new THREE.Color(0x7a5a3a), 0.4);
   hemi.groundColor.copy(gC);
-  FOGC.setHex(L.fog); if (key === 'dusk' && (TH.ground === 'alpine' || TH.ground === 'snow')) FOGC.setHex(0xc0a0a4); scene.fog.color.copy(FOGC); scene.fog.density = (PS1 ? 1.45 : S.gfx === 'low' ? 1.2 : 1) * L.fogD;
+  FOGC.setHex(L.fog); if (key === 'dusk' && (TH.ground === 'alpine' || TH.ground === 'snow')) FOGC.setHex(0xc0a0a4); scene.fog.color.copy(FOGC); fogBase = L.fogD; setFog();
   renderer.toneMappingExposure = L.exp; if (BLOOM) { BLOOM.strength = L.night ? 0.12 : 0.24; BLOOM.threshold = L.night ? 0.97 : 0.92; }
   // Nachts in offenen Landschaften (Berge, Savanne): Umgebung deutlich dunkler, Hintergrund nur als Silhouette
   if (NIGHT && ['monte', 'kenya', 'greece'].includes(STG && STG.theme)) { const th = STG.theme, f = th === 'monte' ? 0.32 : th === 'kenya' ? 2.2 : 0.63; sun.intensity *= f; hemi.intensity *= th === 'kenya' ? 1.9 : f + 0.03; FOGC.multiplyScalar(th === 'monte' ? 0.3 : th === 'kenya' ? 0.8 : 0.5); scene.fog.color.copy(FOGC); scene.fog.density *= th === 'monte' ? 1.45 : 1.1; for (const ns of [nightSky, nightSky2]) ns.material.uniforms.uDark.value = 0.55; }
@@ -2738,7 +2744,7 @@ function setupPost() {
 const CRT = {
   on: false, w: 0, h: 0, pr: 1, tex: null, sc: null, cam: null, mat: null,
   setup() {
-    this.on = S.crt === 1 || S.crt === 2; document.body.classList.toggle('crt', this.on); document.body.classList.toggle('ps1', S.crt === 1);
+    this.on = S.crt === 1 || S.crt === 2; document.body.classList.toggle('crt', this.on); document.body.classList.toggle('ps1', S.crt === 1); PXU.x = S.crt === 1 ? 120 * innerWidth / innerHeight : 0; if (scene.fog) setFog();
     if (!this.on) { if (this.tex) { this.tex.dispose(); this.tex = null; } return; }
     this.pr = Math.min(window.devicePixelRatio || 1, 2);
     const H = Math.floor(innerHeight * this.pr), W = Math.floor(innerWidth * this.pr), rows = Math.max(S.crt === 1 ? 3 : 2, Math.round(H / (S.crt === 1 ? 240 : 450)));   // ganze Bildpunkte je Zeile, sonst flimmert das Zeilenmuster
@@ -2784,7 +2790,11 @@ const CRT = {
   // Bild klein in die Ecke der Leinwand rechnen, als Textur abgreifen, dann über die ganze Fläche ziehen
   draw(fn, dt) {
     if (!this.on) return fn();
-    if (PS1 && composer) { const gu = gradePass.uniforms; SSR.enabled = AO.enabled = RAYS.enabled = BLOOM.enabled = false; gu.uAO.value = gu.uAA.value = gu.uSharp.value = gu.uCA.value = gu.uRays.value = gu.uSunOn.value = gu.uBlur.value = gu.uLines.value = 0; }   // kein Leuchten, keine Spiegelung, keine Kantenglättung: gab es dort nicht
+    if (S.crt === 1 && composer) {   // kein Leuchten, keine Spiegelung, keine Kantenglättung: gab es dort nicht. Nur für dieses Bild, danach gelten wieder die alten Werte
+      const gu = gradePass.uniforms, ps = [SSR, AO, RAYS, BLOOM], us = ['uAO', 'uAA', 'uSharp', 'uCA', 'uRays', 'uSunOn', 'uBlur', 'uLines'], a = ps.map(q => q.enabled), b = us.map(k => gu[k].value), f0 = fn;
+      ps.forEach(q => { q.enabled = false; }); us.forEach(k => { gu[k].value = 0; });
+      fn = () => { f0(); ps.forEach((q, i) => { q.enabled = a[i]; }); us.forEach((k, i) => { gu[k].value = b[i]; }); };
+    }
     renderer.setViewport(0, 0, (this.w + 0.01) / this.pr, (this.h + 0.01) / this.pr); fn();
     renderer.setRenderTarget(null); renderer.copyFramebufferToTexture(CRT0, this.tex);
     renderer.setViewport(0, 0, innerWidth, innerHeight); this.mat.uniforms.uT.value = (this.mat.uniforms.uT.value + dt) % 1000;
@@ -3065,7 +3075,7 @@ async function loadCar(def, own) {
           material.specularColor *= 1.0 - 0.75 * mt;
           #ifdef USE_CLEARCOAT
           material.clearcoatF0 = vec3(0.05); material.clearcoatRoughness += 0.22 * cWear * (1.0 - cDark);   // gebrauchter Lack: mal glatter, mal stumpfer; dunkle Flächen (Scheiben) bleiben glatt
-          material.clearcoat *= (1.0 - min(1.0, mt * 1.3)); material.clearcoatRoughness = mix(material.clearcoatRoughness, 0.4, clamp(uCarD * 0.6, 0.0, 1.0));
+          material.clearcoat *= (1.0 - min(1.0, mt * 1.3)) * (uPX.x > 0.5 ? 0.0 : 1.0); material.clearcoatRoughness = mix(material.clearcoatRoughness, 0.4, clamp(uCarD * 0.6, 0.0, 1.0));
           #endif
           }`)
         .replace('#include <color_fragment>', (isBody ? BODY_DIRT : WHEEL_DIRT) + '#include <color_fragment>');
@@ -3081,8 +3091,8 @@ async function loadCar(def, own) {
         // Waldrand und Gelände ziehen als dunkler Saum durch die Spiegelung im Lack
         .replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>
           { vec3 rw = inverseTransformDirection(reflect(-geometryViewDir, geometryNormal), viewMatrix); float az = atan(rw.x, rw.z);
-            vec3 tp = vec3(rw.xz / max(length(rw.xz), 0.05) * 5.0, 0.0) + vCW.xzx * vec3(0.22, 0.22, 0.0); float top = (0.10 + 0.34 * cN(tp) + 0.10 * cN(tp * 3.7)) * uCTree;
-            float tr = 1.0 - 0.72 * smoothstep(-0.12, 0.0, rw.y) * (1.0 - smoothstep(top, top + 0.16, rw.y)) * step(0.01, uCTree);
+            vec3 tp = vec3(rw.xz / max(length(rw.xz), 0.05) * 5.0, 0.0) + vCW.xzx * vec3(0.03, 0.03, 0.0); float top = (0.10 + 0.34 * cN(tp) + 0.06 * cN(tp * 2.3)) * uCTree;   // zieht bewusst langsam mit: schneller flackert die Kante auf dem Dach
+            float tr = 1.0 - 0.72 * smoothstep(-0.12, 0.0, rw.y) * (1.0 - smoothstep(top, top + 0.26, rw.y)) * step(0.01, uCTree);
             #ifdef USE_CLEARCOAT
             clearcoatRadiance *= tr;
             #endif
@@ -3090,7 +3100,7 @@ async function loadCar(def, own) {
       // Glanzlichter im Klarlack begrenzen: die Sonne (direkt und als Spiegelbild) überstrahlt sonst die halbe Motorhaube
       sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\n#ifdef USE_CLEARCOAT\nclearcoatSpecularDirect = min( clearcoatSpecularDirect, vec3( 1.2 ) ); clearcoatSpecularIndirect = min( clearcoatSpecularIndirect, vec3( 0.6 ) );\n#endif');
     };
-    m.customProgramCacheKey = () => (isBody ? (def.tl && def.tl.fill ? 'carBodyF8' : 'carBody8') : 'carWheel5') + (HQCAR ? 'h' : 'l');
+    m.customProgramCacheKey = () => (isBody ? (def.tl && def.tl.fill ? 'carBodyF9' : 'carBody9') : 'carWheel5') + (HQCAR ? 'h' : 'l');
     return m;
   };
   const bodyMat = mk(true), wheelMat = mk(false);
@@ -4043,7 +4053,8 @@ function updCarVisual(dt) {
   brakeV += (bOn - brakeV) * Math.min(1, dt * 18); BRAKE.value = brakeV;
   for (const gl of o.glows) gl.material.opacity = brakeV * 0.9;
   // Sonne/Schatten der Bäume auf dem Auto
-  if (W && W.sunAt && state !== 'carsel') { const sv = W.sunAt(car.q.s, car.q.lat); sunV += (sv - sunV) * Math.min(1, dt * 8); CARSUN.value = sunV; }
+  if (W && W.sunAt && state !== 'carsel') { let sv = 0; for (let k = -2; k <= 2; k++) sv += W.sunAt(car.q.s + k * 5, car.q.lat) / 5; sunV += (sv - sunV) * Math.min(1, dt * 2.5);   // Mittel über 20 m und träge: einzelne Baumschatten ließen sonst Lack und Dachspiegelung im Takt flackern
+    CARSUN.value = sunV; }
   // Im Sprung bleibt der Schatten am Boden und verblasst mit der Höhe
   let hgt = 0; if (car.air && T) { _wq.i = car.q.i; Track.project(T, car.x, car.z, car.q.i, _wq); hgt = Math.max(0, vy - Track.groundAt(T, car.x, car.z, _wq)); }
   o.blob.position.y = 0.03 - hgt; o.blob.material.opacity = clamp(1 - hgt / 1.1, 0, 1); o.blob.visible = hgt < 1.1 && !(S.cam === 2 && state !== 'menu');
@@ -5122,7 +5133,7 @@ function closeSettings() {
   if (settingsFrom === 'pause') { $('#pause').classList.remove('hidden'); state = 'pause'; } else show('menu');
   if (applyCtrlLater && settingsFrom === 'pause') { applyCtrl(); $('#touch').classList.add('hidden'); } applyCtrlLater = false;
   if (AU.eng) { AU.eng.gain.value = S.volEngine; AU.fx.gain.value = S.volFx; }
-  if (S.gfx !== gfxAtOpen || PS1 !== (S.crt === 1)) { save(); location.reload(); }
+  if (S.gfx !== gfxAtOpen) { save(); location.reload(); }
   renderBoard();
 }
 document.querySelectorAll('[data-sclose]').forEach(b => b.onclick = closeSettings);
@@ -5143,7 +5154,7 @@ function renderSettings() {
   SETHTML = `
     <h3>GRAFIK</h3><span>Qualität <small style="color:#a9c4ff">(lädt neu)</small></span>${seg('gfx', [['low', 'Schnell'], ['high', 'Schön'], ['ultra', 'Ultra']])}
     <span>Bildrate (max.)</span>${seg('fps', [[0, 'Unbegrenzt'], [60, '60 FPS'], [30, '30 FPS']])}
-    <span>Röhrenfernseher <small style="color:#a9c4ff">(PS1 lädt neu)</small></span>${seg('crt', [[0, 'Aus'], [2, 'PS2'], [1, 'PS1']])}
+    <span>Röhrenfernseher</span>${seg('crt', [[0, 'Aus'], [2, 'PS2'], [1, 'PS1']])}
     <h3>STEUERUNG</h3><span>Am Handy lenken mit</span>${seg('ctrl', [['tilt', 'Neigung'], ['touch', 'Tasten']])}
     <span>Neigung umkehren</span>${seg('invert', [[false, 'Nein'], [true, 'Ja']])}
     <span>Horizont ausgleichen (Neigung)</span>${seg('horizon', [[true, 'An'], [false, 'Aus']])}

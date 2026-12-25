@@ -1,12 +1,12 @@
 ---
 tags: [rally, grafik, shader, threejs]
 erstellt: 2026-12-11
-version: v14.28
+version: v14.29
 ---
 # Grafik (Shader und Bildnachbearbeitung)
 
-Was das Spiel an Grafik-Effekten hat, was mit v14.23 bis v14.28 dazugekommen ist, wo man es einstellt und was es kostet.
-Stand: bis v14.27 seit dem 24.12.2026 auf `main`, v14.28 zuerst auf dem Arbeitszweig.
+Was das Spiel an Grafik-Effekten hat, was mit v14.23 bis v14.29 dazugekommen ist, wo man es einstellt und was es kostet.
+Stand: bis v14.27 seit dem 24.12.2026 auf `main`, v14.28 und v14.29 seit dem 25.12.2026.
 
 ## Ausgangslage (bis v14.22)
 Das Spiel hatte schon viel: three.js 0.160, HDR-Bild mit ACES-Tonemapping, Himmel aus dem three.js-Himmelsmodell (einmal pro Etappe in eine Würfeltextur gebacken),
@@ -150,10 +150,10 @@ Einstellungen → Grafik → **Röhrenfernseher**: Aus (Standard), PS2, PS1. Bil
 | Texturen | normal | grob und ungefiltert |
 | Leuchten, Spiegelung im Bild, Kantenglättung | an | aus |
 | Schrift und Knöpfe | normal | Pixelschrift, eckig |
-| Umschalten | sofort | lädt nach „Fertig“ neu |
+| Umschalten | sofort | sofort, auch mitten im Rennen (seit v14.29) |
 
 - Beide haben Wölbung, Bildzeilen, Farbmaske, laufende Farben und dunkle runde Ecken, auch über Menü und Anzeigen.
-- Code: Objekt `CRT`, Konstante `PS1` (ändert `THREE.ShaderChunk` vor dem ersten Shader), CSS `body.ps1`. Material mit `NOSNAP` rastet nicht ein (Drehscheibe, sonst Flimmern).
+- Code: Objekt `CRT`, gemeinsamer Wert `PXU` (Uniform `uPX` in allen eingebauten Materialien, `PXU.x = 0` heißt aus), CSS `body.ps1`. Material mit `NOSNAP` rastet nicht ein (Drehscheibe, sonst Flimmern).
 - Schrift: Jersey 10 (SIL Open Font License), liegt mit Lizenz in `fonts/`.
 - **Berge am Horizont** neu: Rippen und Rinnen, Licht- und Schattenseite, Schneegrenze nach Höhe, blasse zweite Kette dahinter, Fuß geht in den Dunst über. Vorher wechselte die Farbe je Spalte hart, das gab die senkrechten Schlieren. Bild: `grafik-v14.27/Berge.jpg`
 
@@ -166,6 +166,19 @@ Das Auto schien zu schweben: Der alte Schatten war ein blasses Oval, ausgerechne
 - Auch in der Autowahl auf der Drehscheibe.
 - Die Reifen sinken 1 cm ein, damit die eckige Reifenkante nicht über dem Boden steht.
 - Bild (links vorher, rechts nachher): `grafik-v14.28/Kontaktschatten-vorher-nachher.jpg`
+
+## Neu in v14.29: Look im Rennen wechseln, ruhigeres Dach
+**Look wechseln:** Pause → Einstellungen → Grafik → Röhrenfernseher → Fertig → Weiter. Nichts lädt neu, Position, Zeit und Tempo laufen weiter.
+- Die PS1-Teile stecken jetzt immer in den Shadern und hängen an `PXU`. Leuchten und Spiegelungen schaltet `CRT.draw` nur für das jeweilige Bild ab.
+- Die Grafikstufe (Schnell, Schön, Ultra) lädt weiterhin neu.
+- Bild (Aus, PS1, PS2, wieder Aus): `grafik-v14.29/Look-im-Rennen-wechseln.jpg`
+
+**Dach:** Lack und Dachspiegelung wurden im Takt einzelner Baumschatten hell und dunkel.
+- Das Sonnenlicht am Auto ist jetzt ein Mittel über 20 m und reagiert träger. Die gespiegelten Baumkronen ziehen langsamer mit.
+- Gemessen über 62 Bilder bei Startwert 28 m/s: Helligkeitsspanne in Finnland SS2 28 → 9, in Mitteleuropa SS4 43 → 11 bis 14 (von 255). Der langsamere Kronenzug trägt nur wenig bei.
+- Bleibt: Die vordere Dachkante mit dem Aufkleber flimmert in „Schnell“ und „Schön“ leicht, das ist Kantenflimmern und keine Spiegelung.
+
+**Tempo:** gegen v14.28 kein klarer Unterschied. „Schön“ lag im ersten Durchgang 5 bis 14 % langsamer, im zweiten zwischen 22 % schneller und 4 % langsamer; die Messung streut also zu stark für eine genaue Zahl. „Schnell“ (ein Durchgang): −3 bis +8 %.
 
 ## Leistung
 Gemessen im Browser mit Software-Grafik (ohne Grafikchip, 1280×720, Stufe „Schön“), jeweils dieselbe Stelle, Mittel aus zwei Läufen.
@@ -196,6 +209,7 @@ Die absoluten Zeiten sind dort riesig und sagen nichts über ein Handy; brauchba
 ## Geprüft und nicht geprüft
 - Geprüft: im Browser (Chromium mit Software-Grafik) alle drei Grafikstufen, Menü, Showroom, Cockpit, Nacht und Etappen aus allen sechs Rallyes, ohne Shader- oder Skriptfehler. Vorher-Nachher-Bilder verglichen.
 - v14.27: alle drei Stufen mit je acht Szenen ohne Fehler, PS1 auf „Schön“ und im Handyformat auf „Schnell“, PS2 im Handyformat, Umschalten in den Einstellungen samt Neuladen.
+- v14.29: alle drei Stufen mit je acht Szenen, dazu Look-Wechsel mitten im Rennen (Aus → PS1 → PS2 → PS1 → Aus) auf allen Stufen und im Handyformat auf „Schön“, ohne Fehler.
 - **Nicht geprüft: echtes Handy.** Bildrate und Aussehen auf dem Gerät muss Robert selbst ansehen.
 
 ## Ideen / offen
