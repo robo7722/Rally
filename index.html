@@ -686,12 +686,11 @@ body.pad #touch{display:none!important}
 
 <div id="loading"><div class="logo"><span class="a" style="font-size:60px">RALLY</span><span class="b" style="font-size:36px">RACING</span></div><div id="loadBar"><i></i></div><div id="loadTxt">Lade …</div></div>
 <div id="rotate"><div style="font-size:60px">⟳</div>Bitte das Handy quer halten</div>
-<div class="ver" id="ver">Rally Racing v14.29</div>
+<div class="ver" id="ver">Rally Racing v14.30</div>
 
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
 <script type="module">
 import * as THREE from 'three';
-import { Sky } from 'three/addons/objects/Sky.js';
 import { Reflector } from 'three/addons/objects/Reflector.js';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
@@ -1175,21 +1174,23 @@ const Phys = (() => {
 
 /* ======================= Länder, Etappen, Licht, Untergründe ======================= */
 // Lichtstimmungen (Sonnenstand el/az in Grad)
+// sky = Himmelsverlauf: Zenit, Mitte, Horizont (zugleich Nebelfarbe), Schein um die Sonne. Linie: warmes Licht, kühle farbige Schatten, gedeckte Töne
 const LIGHTS = {
-  dawn: { el: 5, az: 92, sunC: 0xffb98a, sunI: 2.1, hemiS: 0xb4c0dc, hemiG: 0x40382e, hemiI: 1.0, fog: 0xc4b6b4, fogD: 0.0042, turb: 5, ray: 2.4, exp: 1.06, bg: 0xc8b8bc, name: 'Morgendämmerung' },
-  morning: { el: 19, az: 118, sunC: 0xfff0d6, sunI: 2.7, hemiS: 0xc0d4ec, hemiG: 0x4a4636, hemiI: 1.05, fog: 0xa9bacb, fogD: 0.0034, turb: 4, ray: 1.4, exp: 1.0, bg: 0xa8c0d8, name: 'Vormittag' },
-  noon: { el: 56, az: 182, sunC: 0xfff6e8, sunI: 3.0, hemiS: 0xc8dcf0, hemiG: 0x5a5040, hemiI: 1.1, fog: 0xb0c4d8, fogD: 0.0027, turb: 3.5, ray: 1.2, exp: 0.95, bg: 0x9cc0e4, name: 'Mittag' },
-  afternoon: { el: 17, az: 208, sunC: 0xffe0b4, sunI: 2.7, hemiS: 0xc4d4e4, hemiG: 0x4a4232, hemiI: 1.05, fog: 0x9aa7a8, fogD: 0.0042, turb: 6.5, ray: 1.5, exp: 1.0, bg: 0x9fb3c4, name: 'Später Nachmittag' },
-  evening: { el: 5.5, az: 262, sunC: 0xffa860, sunI: 2.5, hemiS: 0xe0b89a, hemiG: 0x3c3026, hemiI: 0.85, fog: 0xc8a080, fogD: 0.004, turb: 4, ray: 2.6, exp: 1.05, bg: 0xd9a27a, name: 'Abendsonne' },
-  fog: { el: 9, az: 115, sunC: 0xfff0d8, sunI: 1.6, hemiS: 0xd2dce4, hemiG: 0x55504a, hemiI: 1.25, fog: 0xb8c2c6, fogD: 0.0105, turb: 10, ray: 1.0, exp: 1.02, bg: 0xb8c2c6, name: 'Nebel' },
-  overcast: { el: 42, az: 170, sunC: 0xe8eef4, sunI: 0.9, hemiS: 0xc6ced6, hemiG: 0x4e4a42, hemiI: 1.55, fog: 0x8f999f, fogD: 0.0058, turb: 16, ray: 0.6, exp: 1.0, bg: 0x939da3, name: 'Bewölkt' },
-  winter: { el: 7, az: 200, sunC: 0xffd2a8, sunI: 2.3, hemiS: 0xc8d6ee, hemiG: 0x8a98ac, hemiI: 1.1, fog: 0xc6d2e2, fogD: 0.0038, turb: 3, ray: 2.6, exp: 0.9, bg: 0xbccbe0, name: 'Tief stehende Wintersonne' },
-  snowfall: { el: 24, az: 160, sunC: 0xe6eef8, sunI: 0.8, hemiS: 0xdce4ee, hemiG: 0x9aa4b0, hemiI: 1.55, fog: 0xd4dae2, fogD: 0.0085, turb: 14, ray: 0.7, exp: 0.88, bg: 0xd0d6de, name: 'Schneefall' },
-  savanna: { el: 13, az: 98, sunC: 0xffcf90, sunI: 2.8, hemiS: 0xd6d0c4, hemiG: 0x6a4a30, hemiI: 1.0, fog: 0xd4b894, fogD: 0.0024, turb: 9, ray: 1.0, exp: 1.0, bg: 0xd8c4a4, name: 'Goldener Morgen' },
-  hot: { el: 62, az: 190, sunC: 0xfff2d8, sunI: 3.2, hemiS: 0xcadcf0, hemiG: 0x6a5a44, hemiI: 1.05, fog: 0xd2ccbc, fogD: 0.0024, turb: 6, ray: 1.1, exp: 0.93, bg: 0xb4c8dc, name: 'Mittagshitze' },
-  night: { el: 34, az: 140, sunC: 0x9fb4e0, sunI: 0.42, hemiS: 0x22304e, hemiG: 0x0c0e14, hemiI: 0.42, fog: 0x0b1222, fogD: 0.0052, turb: 2, ray: 0.5, exp: 1.12, bg: 0x0b1428, night: true, name: 'Nacht' },
-  dusk: { el: 3.5, az: 266, sunC: 0xff8a48, sunI: 2.4, hemiS: 0xd8a890, hemiG: 0x3a2a22, hemiI: 0.85, fog: 0xc89070, fogD: 0.0032, turb: 5, ray: 3.0, exp: 1.08, bg: 0xd88a60, name: 'Sonnenuntergang' },
+  dawn: { el: 5, az: 92, sunC: 0xffc09c, sunI: 2.1, hemiS: 0xb4c0e2, hemiG: 0x5a5250, hemiI: 1.4, fogD: 0.0040, exp: 1.06, bg: 0xe0b8b8, sky: [0x6a8cc8, 0xc4b0c4, 0xf6d0b4, 0xffd2a0], name: 'Morgendämmerung' },
+  morning: { el: 19, az: 118, sunC: 0xffecca, sunI: 2.6, hemiS: 0xb8d0f2, hemiG: 0x56504a, hemiI: 1.5, fogD: 0.0033, exp: 1.08, bg: 0xa8cbe6, sky: [0x4b8bd0, 0x93c0e6, 0xdbe6e6, 0xffecc0], name: 'Vormittag' },
+  noon: { el: 56, az: 182, sunC: 0xfff3dc, sunI: 2.8, hemiS: 0xbcd6f6, hemiG: 0x645a50, hemiI: 1.55, fogD: 0.0027, exp: 1.06, bg: 0x8cc0ec, sky: [0x3c82d4, 0x7fb8ea, 0xcde2ea, 0xfff4d8], name: 'Mittag' },
+  afternoon: { el: 17, az: 208, sunC: 0xffdca8, sunI: 2.6, hemiS: 0xb8cbec, hemiG: 0x5a4e48, hemiI: 1.45, fogD: 0.0038, exp: 1.08, bg: 0xc4c8c4, sky: [0x5488c2, 0xa2bfd2, 0xe8d8bc, 0xffdc9c], name: 'Später Nachmittag' },
+  evening: { el: 5.5, az: 262, sunC: 0xffb680, sunI: 2.3, hemiS: 0xb8bcda, hemiG: 0x584a44, hemiI: 1.3, fogD: 0.0037, exp: 1.05, bg: 0xe8b090, sky: [0x5c80bc, 0xccb0a8, 0xf8c890, 0xffcc80], name: 'Abendsonne' },
+  fog: { el: 9, az: 115, sunC: 0xfff0d8, sunI: 1.6, hemiS: 0xd0dcea, hemiG: 0x5e5a56, hemiI: 1.6, fogD: 0.0100, exp: 1.02, bg: 0xbecad0, sky: [0xaabccc, 0xb8c6d0, 0xc4ced2, 0xf6ead2], name: 'Nebel' },
+  overcast: { el: 42, az: 170, sunC: 0xeef0f2, sunI: 1.0, hemiS: 0xc2d0e2, hemiG: 0x565450, hemiI: 1.95, fogD: 0.0055, exp: 1.08, bg: 0x9cabb8, sky: [0x7c92aa, 0x98a9b8, 0xb0bcc2, 0xdadfe0], name: 'Bewölkt' },
+  winter: { el: 7, az: 200, sunC: 0xffd6b0, sunI: 2.2, hemiS: 0xbccdf4, hemiG: 0x8a98b4, hemiI: 1.2, fogD: 0.0036, exp: 0.9, bg: 0xc4cfe6, sky: [0x5a8ed0, 0xa2bfe6, 0xe8d8d6, 0xffe0b8], name: 'Tief stehende Wintersonne' },
+  snowfall: { el: 24, az: 160, sunC: 0xe6eef8, sunI: 0.8, hemiS: 0xd6e0f0, hemiG: 0x9aa4b8, hemiI: 1.55, fogD: 0.0082, exp: 0.88, bg: 0xc6d1e0, sky: [0xa8b9d0, 0xbac7da, 0xccd5e0, 0xe8ecf0], name: 'Schneefall' },
+  savanna: { el: 13, az: 98, sunC: 0xffd49c, sunI: 2.5, hemiS: 0xc4cce0, hemiG: 0x705648, hemiI: 1.35, fogD: 0.0023, exp: 1.0, bg: 0xecd0a4, sky: [0x5f98cc, 0xb8c4c0, 0xf6d8a4, 0xffd890], name: 'Goldener Morgen' },
+  hot: { el: 62, az: 190, sunC: 0xfff0d4, sunI: 2.9, hemiS: 0xc0d8f4, hemiG: 0x70604e, hemiI: 1.45, fogD: 0.0023, exp: 1.02, bg: 0xa0c8e4, sky: [0x4590d6, 0x93c6e6, 0xe4e0c8, 0xfff2d0], name: 'Mittagshitze' },
+  night: { el: 34, az: 140, sunC: 0x9fb8ee, sunI: 0.6, hemiS: 0x2e4270, hemiG: 0x141826, hemiI: 0.75, fog: 0x101a32, fogD: 0.0050, exp: 1.12, bg: 0x101c38, night: true, name: 'Nacht' },
+  dusk: { el: 3.5, az: 266, sunC: 0xffae78, sunI: 2.3, hemiS: 0xb2bada, hemiG: 0x584842, hemiI: 1.3, fogD: 0.0030, exp: 1.08, bg: 0xe89c80, sky: [0x5a78b4, 0xc9a09c, 0xf8b07c, 0xffb870], name: 'Sonnenuntergang' },
 };
+const DUSK_SNOW = [0x5c78bc, 0xb4a4c8, 0xf2beb6, 0xffc4a0];   // Alpenglühen: rosa Horizont, blaue Schatten
 
 /* Themen: Aussehen, Strecke, Untergrund
    gen: Kurvenverteilung (leicht/mittel/eng/90°/Haarnadel), rS Radius-Faktor, stS Geraden-Faktor
@@ -1198,7 +1199,7 @@ const THEMES = {
   monte: {
     surf: 'asphalt', mu: [1.22, 0.72, 0.55], roll: 0.011, rough: 0.4, drift: 1.08,
     gen: { p: [0.16, 0.24, 0.28, 0.14, 0.18], rS: 0.9, stS: 0.75 }, crests: { n: 3, A: [0.6, 1.2] }, hills: 2.4, slope: 0.13, width: 3.2,
-    trees: { spruceS: 0.58, pineS: 0.24, bareS: 0.18 }, dens: 0.42, under: 'alpine', rocks: 420, ice: true, walls: true, mountains: 0xb8c4d8,
+    trees: { spruceS: 0.58, pineS: 0.24, bareS: 0.18 }, dens: 0.42, under: 'alpine', rocks: 420, ice: true, walls: true, mountains: 0x66708a,
     ground: 'alpine', road: 'tarmacSnow', particles: 'smoke', skid: 0x111111, crowd: 1.0,
   },
   sweden: {
@@ -1210,25 +1211,25 @@ const THEMES = {
   kenya: {
     surf: 'dirt', mu: [0.78, 0.68, 0.58], roll: 0.036, rough: 2.3, drift: 1.12,
     gen: { p: [0.38, 0.3, 0.18, 0.08, 0.06], rS: 1.3, stS: 1.5 }, crests: { n: 6, A: [1.2, 2.4] }, hills: 0.9, slope: 0.09, width: 3.9,
-    trees: { acacia: 0.85, bush: 0.15 }, dens: 0.09, under: 'savanna', rocks: 160, mountains: 0x8a8ca8,
+    trees: { acacia: 0.85, bush: 0.15 }, dens: 0.09, under: 'savanna', rocks: 160, mountains: 0x8088a4,
     ground: 'savanna', road: 'redDirt', particles: 'redDust', skid: 0x5a2a14, crowd: 0.8,
   },
   greece: {
     surf: 'gravel', mu: [0.84, 0.7, 0.58], roll: 0.022, rough: 1.5, drift: 1.08,
     gen: { p: [0.16, 0.26, 0.32, 0.14, 0.12], rS: 0.85, stS: 0.75 }, crests: { n: 3, A: [1.0, 1.8] }, hills: 1.9, slope: 0.09, width: 3.3,
-    trees: { olive: 0.55, pineG: 0.3, cypress: 0.15 }, dens: 0.3, under: 'scrub', rocks: 700, mountains: 0xa8acb8,
+    trees: { olive: 0.55, pineG: 0.3, cypress: 0.15 }, dens: 0.3, under: 'scrub', rocks: 700, mountains: 0x9a98a0,
     ground: 'dry', road: 'paleGravel', particles: 'paleDust', skid: 0x6a5a44, crowd: 0.9,
   },
   ce: {
     surf: 'asphalt', mu: [1.26, 0.72, 0.6], roll: 0.011, rough: 0.35, drift: 1.05,
     gen: { p: [0.2, 0.3, 0.28, 0.12, 0.1], rS: 0.9, stS: 0.85 }, crests: { n: 3, A: [0.6, 1.2] }, hills: 1.0, slope: 0.105, width: 3.25,
-    trees: { spruce: 0.58, beech: 0.3, birch: 0.12 }, dens: 0.85, under: 'autumn', rocks: 160, wet: true, leaves: true,
+    amb: 1.45, trees: { spruce: 0.58, beech: 0.3, birch: 0.12 }, dens: 0.85, under: 'autumn', rocks: 160, wet: true, leaves: true,
     ground: 'forest', road: 'tarmac', particles: 'smoke', skid: 0x111111, crowd: 1.0,
   },
   finland: {
     surf: 'gravel', mu: [0.88, 0.75, 0.6], roll: 0.02, rough: 0.9, drift: 1.05,
     gen: { p: [0.4, 0.32, 0.18, 0.06, 0.04], rS: 1.25, stS: 1.1 }, crests: { n: 9, A: [1.7, 2.9] }, hills: 0.9, slope: 0.105, width: 3.4,
-    trees: { spruce: 0.42, pine: 0.28, birchG: 0.3 }, dens: 0.9, under: 'summer', rocks: 220, lakes: true,
+    amb: 1.25, trees: { spruce: 0.42, pine: 0.28, birchG: 0.3 }, dens: 0.9, under: 'summer', rocks: 220, lakes: true,
     ground: 'forestG', road: 'gravel', particles: 'dust', skid: 0x3a2a1a, crowd: 1.0,
   },
 };
@@ -1288,12 +1289,12 @@ const ALL_STAGES = RALLIES.flatMap(R => R.stages);
 
 // Farblook je Rallye (Farbstich, Sättigung, Kontrast, Tönung der Schatten)
 const GRADES = {
-  monte: { warm: [0.99, 1.0, 1.04], sat: 1.05, con: 1.13, lift: [-0.01, 0.0, 0.022] },
-  sweden: { warm: [0.95, 1.0, 1.08], sat: 0.93, con: 1.12, lift: [0.0, 0.006, 0.028] },
-  kenya: { warm: [1.08, 1.0, 0.86], sat: 1.12, con: 1.14, lift: [0.022, 0.008, -0.01] },
-  greece: { warm: [1.05, 1.02, 0.93], sat: 0.98, con: 1.15, lift: [0.016, 0.01, 0.0] },
-  ce: { warm: [1.04, 1.0, 0.93], sat: 1.06, con: 1.12, lift: [-0.006, 0.008, 0.014] },
-  finland: { warm: [0.99, 1.03, 0.96], sat: 1.1, con: 1.11, lift: [0.0, 0.01, 0.012] },
+  monte: { warm: [1.0, 1.0, 1.03], sat: 1.04, con: 1.06, lift: [0.010, 0.012, 0.042] },
+  sweden: { warm: [0.98, 1.0, 1.05], sat: 1.0, con: 1.06, lift: [0.006, 0.014, 0.044] },
+  kenya: { warm: [1.03, 1.0, 0.95], sat: 1.0, con: 1.06, lift: [0.028, 0.014, 0.022] },
+  greece: { warm: [1.03, 1.01, 0.97], sat: 1.02, con: 1.07, lift: [0.022, 0.014, 0.030] },
+  ce: { warm: [1.03, 1.0, 0.97], sat: 1.02, con: 1.05, lift: [0.018, 0.018, 0.030] },
+  finland: { warm: [1.0, 1.02, 0.98], sat: 1.04, con: 1.05, lift: [0.008, 0.022, 0.036] },
 };
 
 /* ======================= Prozedurale Texturen ======================= */
@@ -1335,10 +1336,10 @@ const TEX = (() => {
     mud: { base: [126, 98, 70], wet: [30, 26, 18], rut: [46, 38, 28], grain: [60, 52, 44], edge: [78, 86, 42], verge: [76, 82, 40], floor: [82, 64, 42], leaf: 1, stones: 260, rough: 0.85 },
     gravel: { base: [138, 122, 100], wet: [16, 14, 12], rut: [-26, -22, -16], grain: [50, 46, 40], edge: [92, 112, 52], verge: [74, 100, 46], floor: [70, 82, 44], stones: 520, rough: 0.9, packed: 1 },
     paleGravel: { base: [212, 198, 170], wet: [6, 6, 6], rut: [-30, -26, -20], grain: [40, 38, 34], edge: [178, 160, 104], verge: [168, 150, 96], floor: [160, 140, 100], stones: 900, rough: 0.95, packed: 1, bigStones: 1 },
-    redDirt: { base: [176, 92, 52], wet: [20, 12, 8], rut: [-34, -20, -12], grain: [40, 26, 18], edge: [182, 156, 92], verge: [176, 150, 86], floor: [168, 120, 70], stones: 380, rough: 0.92, packed: 1 },
+    redDirt: { base: [188, 134, 104], wet: [20, 12, 8], rut: [-34, -20, -12], grain: [40, 26, 18], edge: [182, 156, 92], verge: [176, 150, 86], floor: [168, 120, 70], stones: 380, rough: 0.92, packed: 1 },
     snow: { base: [222, 228, 236], wet: [0, 0, 0], rut: [-52, -44, -30], grain: [16, 16, 18], edge: [242, 246, 252], verge: [246, 248, 252], floor: [240, 244, 250], stones: 0, rough: 0.55, snow: 1 },
-    tarmac: { base: [74, 74, 76], wet: [22, 22, 22], rut: [-10, -10, -10], grain: [26, 26, 26], edge: [96, 108, 52], verge: [84, 92, 44], floor: [82, 64, 42], stones: 0, rough: 0.72, tar: 1, lines: 1, leaf: 1 },
-    tarmacSnow: { base: [86, 88, 92], wet: [24, 24, 24], rut: [-12, -12, -12], grain: [24, 24, 24], edge: [236, 240, 246], verge: [240, 244, 250], floor: [236, 240, 246], stones: 0, rough: 0.7, tar: 1, snowEdge: 1 },
+    tarmac: { base: [116, 113, 108], wet: [22, 22, 22], rut: [-10, -10, -10], grain: [26, 26, 26], edge: [96, 108, 52], verge: [84, 92, 44], floor: [82, 64, 42], stones: 0, rough: 0.72, tar: 1, lines: 1, leaf: 1 },
+    tarmacSnow: { base: [98, 100, 106], wet: [24, 24, 24], rut: [-12, -12, -12], grain: [24, 24, 24], edge: [236, 240, 246], verge: [240, 244, 250], floor: [236, 240, 246], stones: 0, rough: 0.7, tar: 1, snowEdge: 1 },
   };
   function road(kind = 'mud') {
     const K = RP[kind] || RP.mud;
@@ -1471,9 +1472,9 @@ const TEX = (() => {
   function foliage(kind) {
     const W = 256, c = cnv(W, W), x = c.getContext('2d');
     const FP = {
-      spruce: ['#3b5636', ['#4e6e44', '#30492c', '#5f8050', '#2b422b']], pine: ['#4a653c', ['#5e804a', '#3d5733', '#739455']],
+      spruce: ['#44624a', ['#577a56', '#38543f', '#6b8f60', '#33503f']], pine: ['#4a653c', ['#5e804a', '#3d5733', '#739455']],
       leaf: ['#6b5a24', ['#c98a1e', '#e0a92a', '#a8501a', '#8a7a2a', '#d4b440', '#6a7a2a', '#b86a1e']],
-      leafG: ['#3a5a22', ['#4e7a2a', '#5e8e32', '#3a6420', '#72a03a', '#2c4c1a', '#88b048']],
+      leafG: ['#4a5f34', ['#5e7a40', '#6c8a48', '#4a6636', '#80985a', '#3c5230', '#94a868']],
       olive: ['#76825e', ['#8e9c78', '#a2ae8a', '#6e7a58', '#b8c0a0', '#5e6a4a']],
       acacia: ['#4a5e26', ['#5e7a2e', '#6e8a36', '#3e5420', '#88a048', '#7a6a2a']],
       cypress: ['#38543a', ['#4a6c44', '#2e4730', '#587a4c']],
@@ -1501,7 +1502,7 @@ const TEX = (() => {
   function fern(kind = 'autumn') {
     const W = 256, c = cnv(W, W), x = c.getContext('2d');
     x.clearRect(0, 0, W, W);
-    const cols = kind === 'summer' ? ['#3e6a22', '#4e7e2a', '#2e5a1c', '#5a8a30', '#6a9a3a'] : kind === 'scrub' ? ['#6a7448', '#7a8250', '#5a6440', '#8a8a5a'] : ['#a0561c', '#b8742a', '#7a5a22', '#8a3e16', '#5e6a26', '#c48a30'];
+    const cols = kind === 'summer' ? ['#4c6a38', '#5c7c40', '#3e5a30', '#688648', '#7a9456'] : kind === 'scrub' ? ['#6a7448', '#7a8250', '#5a6440', '#8a8a5a'] : ['#a0561c', '#b8742a', '#7a5a22', '#8a3e16', '#5e6a26', '#c48a30'];
     for (let f = 0; f < 9; f++) {
       const a = -Math.PI / 2 + (f - 4) * 0.28 + (R() - 0.5) * 0.2, L = 90 + R() * 30, col = cols[R() * cols.length | 0];
       const bx = W / 2, by = W - 6;
@@ -1807,7 +1808,7 @@ const World = (() => {
       return GL[k] = treeAO(merge(parts), y0, y1, rM);
     };
     const TREE = {
-      spruce: { geo: 'spruce', mats: () => [barkM, fol('spruce', 0xb8c8b0)], tr: 0.22, can: [1.6, 10.6, 2.6, 0.3, 0.42], col: [0.8, 1.15] },
+      spruce: { geo: 'spruce', mats: () => [barkM, fol('spruce', 0xe2e2d4)], tr: 0.22, can: [1.6, 10.6, 2.6, 0.3, 0.42], col: [0.8, 1.15] },
       spruceS: { geo: 'spruce', mats: () => [barkM, fol('spruceS')], tr: 0.22, can: [1.6, 10.6, 2.6, 0.3, 0.42], col: [0.9, 1.1] },
       pine: { geo: 'pine', mats: () => [pineBarkM, fol('pine')], tr: 0.26, can: [10.2, 14.2, 2.4, 1.4, 0.36], col: [0.85, 1.1] },
       pineS: { geo: 'pine', mats: () => [pineBarkM, fol('pineS')], tr: 0.26, can: [10.2, 14.2, 2.4, 1.4, 0.36], col: [0.9, 1.1] },
@@ -2170,32 +2171,57 @@ const World = (() => {
     // Berge am Horizont: Ring um die Kamera (liegt so immer innerhalb der Sichtweite). Hänge mit Relief, Licht- und Schattenseite, Schnee nach Höhe; der Fuß geht ganz in den Dunst über.
     if (TH.mountains) {
       let my = 0; for (let i = 0; i < T.n; i += 20) my += T.y[i]; my /= Math.ceil(T.n / 20);
-      const N = 360, mn = Track.makeNoise(77 + (opt.seed || 0)), ngt = opt.night, base = new THREE.Color(TH.mountains), fogc = ngt ? new THREE.Color(0x05070c) : new THREE.Color(opt.fog || 0xaabbcc), white = new THREE.Color(0xf2f4f8), sk = opt.themeKey === 'kenya' ? 9 : TH.ground === 'alpine' ? 0.12 : 0.8;
+      const alp = TH.ground === 'alpine', ken = opt.themeKey === 'kenya', ngt = opt.night, lowG = opt.gfx === 'low', N = lowG ? 300 : 600;
+      const mn = Track.makeNoise(77 + (opt.seed || 0)), ss = THREE.MathUtils.smoothstep, base = new THREE.Color(TH.mountains), fogc = ngt ? new THREE.Color(0x05070c) : new THREE.Color(opt.fog || 0xaabbcc), skyM = new THREE.Color(opt.skyMid || opt.fog || 0xaabbcc), white = new THREE.Color(0xf2f4f8);
       const sd = (opt.sun || new THREE.Vector3(0.5, 0.6, 0.4)).clone(); sd.y = Math.max(0.25, sd.y); sd.normalize();
-      const pos = [], col = [], idx = [], c = new THREE.Color(), ss = THREE.MathUtils.smoothstep, amp = 300 * (TH.hills > 1.5 ? 1.35 : 0.75);
-      // Kette: r0 Fuß, r1 Grat; Rauschen auf der Kreisebene abgetastet, dadurch ohne Naht
+      const pos = [], col = [], col2 = [], sno = [], idx = [], c = new THREE.Color(), hz = new THREE.Color();
+      // Gebirge als echtes Höhenfeld: verzerrtes Gratrauschen, feine Grate nur auf hohen Lagen, Täler bleiben glatt. rug = Schroffheit, top = Gipfelhöhe
+      const top = alp ? 400 : ken ? 170 : 230, rug = alp ? 0.85 : ken ? 0.45 : 0.6, wl = alp ? 880 : 700;
+      const relief = (x, z) => {
+        const wx = x + mn(x / 520 + 7, z / 520) * 170, wz = z + mn(x / 520, z / 520 + 19) * 170;
+        let h = 0, am = 1, sum = 0, w = 1, f = 1 / wl;
+        for (let o = 0; o < (lowG ? 4 : 5); o++) {
+          const n = mn(wx * f + o * 13.7, wz * f - o * 9.1), rd = Math.pow(1 - Math.min(1, Math.abs(n) * 1.35), 1.25), v = rd * rug + (n * 0.5 + 0.5) * (1 - rug);
+          h += v * am * w; sum += am; w = Math.min(1, 0.15 + v * 1.25); am *= 0.47; f *= 2.13;
+        }
+        h = h / sum; { const k0 = alp ? 0.66 : 0.55; if (h > k0) h = k0 + (1 - Math.exp(-(h - k0) * 2.6)) / 2.6; }   // Spitzen kappen: Gipfel statt Nadeln
+        return h * (0.55 + 0.75 * ss(mn(x / 1100 + 3, z / 1100 - 5), -0.45, 0.5));   // ganze Bergstöcke und Sättel dazwischen
+      };
       const chain = (r0, r1, M, off, hk, haze) => {
-        const P = (k, t) => { const a = (k % N) / N * Math.PI * 2, r = r0 + (r1 - r0) * t, x = Math.cos(a) * r, z = Math.sin(a) * r, X = Math.cos(a) + off, Z = Math.sin(a) - off;
-          const rg = Math.max(0, mn(X * 1.15, Z * 1.15) * 0.75 + mn(X * 3.5, Z * 3.5) * 0.35 + Math.abs(mn(X * 10.8, Z * 10.8)) * 0.22 + 0.32), h = (70 + amp * rg) * hk;
-          const w = 1 - Math.abs(mn(x * 0.0062 + off, z * 0.0062)) * 1.6, w2 = 1 - Math.abs(mn(x * 0.017, z * 0.017 + off)) * 1.6;   // Rippen und Rinnen
-          return [x, -120 + (h + 120) * Math.pow(t, 1.15) + (w - 0.45) * h * 0.34 * Math.sin(Math.PI * Math.min(1, t * 0.86)) + (w2 - 0.45) * h * 0.1 * t, z]; };
-        const G = []; for (let m = 0; m <= M; m++) { const R = []; for (let k = 0; k <= N; k++) R.push(P(k, m / M)); G.push(R); }
-        const b = pos.length / 3, A = new THREE.Vector3(), B = new THREE.Vector3(), top = 70 + amp * 0.9;
+        const G = []; for (let m = 0; m <= M; m++) { const R = [], t = m / M, r = r0 + (r1 - r0) * t, env = ss(t, 0, 0.72) * 0.88 + 0.12 * t; for (let k = 0; k <= N; k++) { const a = (k % N) / N * Math.PI * 2, x = Math.cos(a) * r, z = Math.sin(a) * r; R.push([x, -110 + 125 * ss(t, 0, 0.2) + relief(x + off, z - off) * 1.25 * top * hk * env, z]); } G.push(R); }
+        const b = pos.length / 3, A = new THREE.Vector3(), B = new THREE.Vector3();
         for (let m = 0; m <= M; m++) for (let k = 0; k <= N; k++) {
           const q = G[m][k], l = G[m][(k + N - 1) % N], r = G[m][(k + 1) % N], u = G[Math.min(M, m + 1)][k], d = G[Math.max(0, m - 1)][k];
           A.set(r[0] - l[0], r[1] - l[1], r[2] - l[2]); B.set(u[0] - d[0], u[1] - d[1], u[2] - d[2]); A.cross(B).normalize(); if (A.y < 0) A.negate();
-          const lit = 0.62 + 0.46 * Math.max(0, A.dot(sd)), e = q[1] / top, sn = ss(e + mn(q[0] * 0.011, q[2] * 0.011) * 0.22 + (A.y - 0.6) * 0.5, sk, sk + 0.3);
-          c.copy(base).multiplyScalar(0.86).lerp(white, sn); c.r *= lit * 1.0; c.g *= lit * 1.01; c.b *= Math.min(1.1, lit * 1.04 + 0.03);
-          if (ngt) c.setRGB(0.012, 0.012, 0.014);
-          c.lerp(fogc, Math.min(1, haze + (1 - haze) * (1 - ss(q[1], 5, 0.62 * top))));
-          pos.push(q[0], q[1], q[2]); col.push(c.r, c.g, c.b);
+          const e = q[1] / top, sl = Math.max(0, A.dot(sd)), lit = alp ? 0.55 + 0.6 * ss(sl, 0.05, 0.8) : 0.52 + 0.62 * sl, vr = mn(q[0] * 0.012, q[2] * 0.012);
+          c.copy(base).multiplyScalar(0.80 + 0.12 * vr + 0.10 * A.y);   // Fels, an steilen Stellen dunkler
+          hz.copy(fogc).lerp(ngt ? fogc : skyM, 0.75 * ss(e, 0, 0.7)); const hf = Math.min(1, haze + (1 - haze) * (1 - ss(e, 0.0, 0.5)));   // Dunst wird nach oben zur Himmelsfarbe, sonst stehen die Berge heller als der Himmel
+          const shade = o => { c.r *= lit; c.g *= lit * 1.01; c.b *= Math.min(1.12, lit * (alp ? 0.72 : 1.02) + (alp ? 0.34 : 0.06)); if (ngt) c.setRGB(0.012, 0.012, 0.014); c.lerp(hz, hf); o.push(c.r, c.g, c.b); };
+          pos.push(q[0], q[1], q[2]); shade(col);
+          if (alp) { c.copy(white); shade(col2); sno.push(A.y + vr * 0.14 + 0.12 * e); }   // Schnee bleibt auf flachen Hängen liegen, Wände sind blanker Fels; die Grenze zieht der Shader
         }
         for (let m = M - 1; m >= 0; m--) for (let k = 0; k < N; k++) { const a = b + m * (N + 1) + k, e = a + N + 1; idx.push(a, a + 1, e, e, a + 1, e + 1); }   // von hinten nach vorn: der Ring schreibt keine Tiefe
       };
-      chain(1850, 1950, 3, 2.7, 1.35, 0.66);
-      chain(1350, 1750, 12, 0, 1, 0.34);
+      chain(1800, 2250, lowG ? 9 : 16, 2700, 1.25, alp ? 0.45 : 0.62);
+      chain(1050, 1700, lowG ? 14 : 26, 0, 0.8, alp ? 0.12 : 0.3);
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx);
-      const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ vertexColors: true, fog: false, side: THREE.DoubleSide, depthWrite: false })); m.frustumCulled = false; m.renderOrder = -1; m.userData.y = my - 20; m.position.y = my - 20; scene.add(m); W.mountains = m;
+      const mm = new THREE.MeshBasicMaterial({ vertexColors: true, fog: false, side: THREE.DoubleSide, depthWrite: false });
+      if (alp) {
+        g.setAttribute('aC2', new THREE.Float32BufferAttribute(col2, 3)); g.setAttribute('aSn', new THREE.Float32BufferAttribute(sno, 1));
+        mm.onBeforeCompile = sh => {
+          sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aC2; attribute float aSn; varying vec3 vC2, vMP; varying float vSn;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvC2 = aC2; vSn = aSn; vMP = position;');
+          sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+varying vec3 vC2, vMP; varying float vSn;
+float mH(vec3 p){ p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yxz + 33.33); return fract((p.x + p.y) * p.z); }
+float mN(vec3 p){ vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(mix(mH(i), mH(i + vec3(1,0,0)), f.x), mix(mH(i + vec3(0,1,0)), mH(i + vec3(1,1,0)), f.x), f.y), mix(mix(mH(i + vec3(0,0,1)), mH(i + vec3(1,0,1)), f.x), mix(mH(i + vec3(0,1,1)), mH(i + vec3(1,1,1)), f.x), f.y), f.z); }`)
+            .replace('#include <color_fragment>', `{ vec3 q = vMP + 2000.0; float a = mN(q * vec3(0.05, 0.022, 0.05)), b = mN(q.zxy * vec3(0.13, 0.13, 0.06));   // Rinnen laufen hangabwärts
+              float sn = smoothstep(0.655, 0.715, vSn + (a - 0.5) * 0.26 + (b - 0.5) * 0.16);
+              diffuseColor.rgb = mix(vColor * (0.86 + 0.28 * b), vC2, sn); }`);
+        };
+        mm.customProgramCacheKey = () => 'alp1';
+      }
+      const m = new THREE.Mesh(g, mm); m.frustumCulled = false; m.renderOrder = -1; m.userData.y = my - 20; m.position.y = my - 20; scene.add(m); W.mountains = m;
     }
 
     // ---------- Bauten: Start, Ziel, Stopp, Schilder ----------
@@ -2244,7 +2270,7 @@ const World = (() => {
     const bodyGeo = merge([[new THREE.CapsuleGeometry(0.24, 0.62, 1, 6).translate(0, 1.15, 0), 0]]);
     const legGeo = merge([[new THREE.CylinderGeometry(0.09, 0.08, 0.8, 4, 1, true).translate(-0.11, 0.4, 0), 0], [new THREE.CylinderGeometry(0.09, 0.08, 0.8, 4, 1, true).translate(0.11, 0.4, 0), 0]]);
     const headGeo = new THREE.SphereGeometry(0.13, 6, 4).translate(0, 1.78, 0);
-    const jackets = [0xd8352a, 0x2a5ad8, 0xf2c21a, 0x2a8a3a, 0xeeeeee, 0x222222, 0xe07a1a, 0x7a2a9a, 0x1a9ad8];
+    const jackets = [0x9c6054, 0x5c7088, 0xb89c68, 0x6a7a62, 0xc4bcae, 0x4a505a, 0xac8060, 0x74647a, 0x708e92];
     const KE = opt.themeKey === 'kenya';
     if (KE) jackets[5] = 0x8a6a3a;   // kein Schwarz: im Gegenlicht sonst reine Silhouetten
     const bodyM = new THREE.MeshLambertMaterial(), legM = new THREE.MeshLambertMaterial({ color: KE ? 0x5a5446 : 0x2a2f3a }), headM = new THREE.MeshLambertMaterial({ color: KE ? 0x8a5a40 : 0xd8a888 });
@@ -2333,7 +2359,7 @@ const $ = s => document.querySelector(s);
 const $$ = s => document.querySelectorAll(s);
 const clamp = (x, a, b) => x < a ? a : x > b ? b : x;
 const lerp = (a, b, t) => a + (b - a) * t;
-const VERSION = 'v14.29';
+const VERSION = 'v14.30';
 const isTouch = matchMedia('(pointer:coarse)').matches || 'ontouchstart' in window;
 if (isTouch) document.body.classList.add('istouch');
 
@@ -2388,9 +2414,20 @@ scene.add(camera);
 // ---------- Himmel (einmal pro Etappe in eine Würfeltextur gebacken), Licht, Nebel ----------
 const lightDir = new THREE.Vector3(0.3, 0.8, 0.3);   // Richtung des Sonnenlichts fürs Auto (Höhe begrenzt, damit der Schatten nicht meterweit wegfliegt)
 const sunDir = new THREE.Vector3().setFromSphericalCoords(1, THREE.MathUtils.degToRad(90 - 17), THREE.MathUtils.degToRad(208));
-const skyScene = new THREE.Scene(); const skyB = new Sky(); skyB.scale.setScalar(1000); skyScene.add(skyB);
+// Himmel als Farbverlauf je Lichtstimmung (LIGHTS.sky) statt berechneter Atmosphäre: gleiche Farbwelt wie Boden, Bäume und Nebel
+const SkyMat = gain => new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, toneMapped: false, uniforms: { uZ: { value: new THREE.Color() }, uM: { value: new THREE.Color() }, uH: { value: new THREE.Color() }, uG: { value: new THREE.Color() }, uSun: { value: new THREE.Vector3(0, 1, 0) }, uGain: { value: gain }, uDisc: { value: 1 } },
+  vertexShader: 'varying vec3 vD; void main(){ vD = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+  fragmentShader: `uniform vec3 uZ, uM, uH, uG, uSun; uniform float uGain, uDisc; varying vec3 vD;
+    void main(){
+      vec3 d = normalize(vD); float y = max(d.y, 0.0), m = max(dot(d, normalize(uSun)), 0.0);
+      vec3 c = mix(uH, uM, smoothstep(0.015, 0.20, y)); c = mix(c, uZ, smoothstep(0.12, 0.62, y));
+      c = mix(c, uG, pow(m, 5.0) * 0.45 * (1.0 - 0.5 * smoothstep(0.0, 0.6, y)));   // warmer Schein auf der Sonnenseite
+      c = c * uGain + uG * uDisc * (pow(m, 48.0) * 0.35 + pow(m, 500.0) * 1.6 + smoothstep(0.9993, 0.9997, m) * 9.0);
+      gl_FragColor = vec4(c, 1.0);
+    }` });
+const SKY_GAIN = 1.0, skyG = new THREE.SphereGeometry(900, 48, 24);
+const skyScene = new THREE.Scene(); const skyB = new THREE.Mesh(skyG, SkyMat(SKY_GAIN)); skyScene.add(skyB);
 let NIGHT = false;
-const su = skyB.material.uniforms; su.mieCoefficient.value = 0.006; su.mieDirectionalG.value = 0.86;
 const cubeRT = new THREE.WebGLCubeRenderTarget(S.gfx === 'low' ? 256 : 512, { type: THREE.HalfFloatType });
 const cubeCam = new THREE.CubeCamera(1, 2000, cubeRT); skyScene.add(cubeCam);
 const FOGC = new THREE.Color(0x9aa7a8);
@@ -2404,7 +2441,7 @@ if (S.gfx !== 'low') {
 }
 // Umgebungsbild für Lack, Wasser, Eis
 const pmrem = new THREE.PMREMGenerator(renderer);
-const envScene = new THREE.Scene(); const sky2 = new Sky(); sky2.scale.setScalar(1000); envScene.add(sky2);
+const envScene = new THREE.Scene(); const sky2 = new THREE.Mesh(skyG, SkyMat(1.7)); envScene.add(sky2);
 const envGround = new THREE.Mesh(new THREE.CircleGeometry(900, 16).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: 0x2c3524 })); envGround.position.y = -2; envScene.add(envGround);
 let envMap = null;
 // Nachthimmel: Verlauf, Sterne, Mond (ersetzt den Tageshimmel in Himmels- und Spiegelbild)
@@ -2426,20 +2463,6 @@ const NightSkyMat = () => new THREE.ShaderMaterial({ side: THREE.BackSide, depth
     }` });
 const nightSky = new THREE.Mesh(new THREE.SphereGeometry(950, 48, 24), NightSkyMat()), nightSky2 = new THREE.Mesh(new THREE.SphereGeometry(950, 32, 16), NightSkyMat());
 nightSky.visible = nightSky2.visible = false; skyScene.add(nightSky); envScene.add(nightSky2);
-// Himmelsblau je Lichtstimmung, 0..1: wie stark der Himmel nach oben hin abgedunkelt und blau wird (Nebel, Schneefall, bewölkt und Nacht bleiben, wie sie sind)
-const SKY_BLUE = { dawn: 0.6, morning: 0.7, noon: 0.75, afternoon: 0.7, evening: 0.6, winter: 0.6, savanna: 0.6, hot: 0.55, dusk: 0.65 };
-// Himmelsblau: multipliziert den (sehr hellen) Himmel nach oben hin mit einem Blauton, der Horizont bleibt, wie er ist (passt weiter zum Nebel)
-const skyTintMat = new THREE.ShaderMaterial({ side: THREE.BackSide, transparent: true, depthWrite: false, depthTest: false, blending: THREE.CustomBlending, blendSrc: THREE.DstColorFactor, blendDst: THREE.ZeroFactor,
-  uniforms: { uSun: { value: new THREE.Vector3(0, 1, 0) }, uTint: { value: new THREE.Color(1, 1, 1) } },   // uTint: Faktor im Zenit (1,1,1 = aus)
-  vertexShader: 'varying vec3 vD; void main(){ vD = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-  fragmentShader: `uniform vec3 uSun, uTint; varying vec3 vD;
-    void main(){
-      vec3 d = normalize(vD); float t = smoothstep(0.0, 0.32, d.y);
-      t *= 1.0 - 0.65 * pow(max(dot(d, normalize(uSun)), 0.0), 3.0);   // rund um die Sonne bleibt der Himmel hell
-      gl_FragColor = vec4(mix(vec3(1.0), uTint, t), 1.0);
-    }` });
-{ const g = new THREE.SphereGeometry(300, 32, 16); for (const sc of [skyScene, envScene]) { const m = new THREE.Mesh(g, skyTintMat); m.renderOrder = 4; m.frustumCulled = false; sc.add(m); } }
-const _skyBlue = new THREE.Color(0.4, 0.58, 0.93);
 const ENV_GROUND = { snow: 0xa8b0bc, savanna: 0x6a5032, dry: 0x6a6048, alpine: 0x4a4c48, forest: 0x2c3524, forestG: 0x2a3a22 };
 function applyLight(key) {
   const L = LIGHTS[key] || LIGHTS.afternoon;
@@ -2447,19 +2470,20 @@ function applyLight(key) {
   lightDir.setFromSphericalCoords(1, THREE.MathUtils.degToRad(90 - Math.max(L.el, 28)), THREE.MathUtils.degToRad(L.az));
   NIGHT = !!L.night; skyB.visible = sky2.visible = !NIGHT; nightSky.visible = nightSky2.visible = NIGHT;
   if (NIGHT) for (const ns of [nightSky, nightSky2]) ns.material.uniforms.uMoon.value.copy(sunDir);
-  for (const sk of [skyB, sky2]) { const u = sk.material.uniforms; u.sunPosition.value.copy(sunDir); u.turbidity.value = L.turb; u.rayleigh.value = L.ray; u.mieCoefficient.value = 0.006; u.mieDirectionalG.value = 0.86; }
+  const snowDusk = key === 'dusk' && (TH.ground === 'alpine' || TH.ground === 'snow'), SK = snowDusk ? DUSK_SNOW : L.sky;
+  if (SK) for (const sk of [skyB, sky2]) { const u = sk.material.uniforms; u.uZ.value.setHex(SK[0]); u.uM.value.setHex(SK[1]); u.uH.value.setHex(SK[2]); u.uG.value.setHex(SK[3]); u.uSun.value.copy(sunDir); u.uDisc.value = L.sunI > 1.2 ? 1 : 0.12; }
   sun.color.setHex(L.sunC); sun.intensity = L.sunI; hemi.color.setHex(L.hemiS); hemi.intensity = L.hemiI;
-  if (key === 'dusk' && (TH.ground === 'alpine' || TH.ground === 'snow')) { sun.color.lerp(new THREE.Color(0xffc8b0), 0.6); hemi.color.setHex(0xb4b4d8); }   // Alpenglühen: rosa Licht, blaue Schatten; das volle Orange ließ Schnee wie Sand aussehen
+  if (snowDusk) { sun.color.lerp(new THREE.Color(0xffc8b0), 0.6); hemi.color.setHex(0xb4b4d8); }   // Alpenglühen: rosa Licht, blaue Schatten; das volle Orange ließ Schnee wie Sand aussehen
   // Bodenlicht je Land (Schnee wirft viel Licht zurück)
   const gC = new THREE.Color(L.hemiG); if (TH.ground === 'snow') gC.lerp(new THREE.Color(0x9aa8bc), 0.7); else if (TH.ground === 'savanna' || TH.ground === 'dry') gC.lerp(new THREE.Color(0x7a5a3a), 0.4);
   hemi.groundColor.copy(gC);
-  FOGC.setHex(L.fog); if (key === 'dusk' && (TH.ground === 'alpine' || TH.ground === 'snow')) FOGC.setHex(0xc0a0a4); scene.fog.color.copy(FOGC); fogBase = L.fogD; setFog();
+  FOGC.setHex(SK ? SK[2] : L.fog); scene.fog.color.copy(FOGC); fogBase = L.fogD; setFog();
   renderer.toneMappingExposure = L.exp; if (BLOOM) { BLOOM.strength = L.night ? 0.12 : 0.24; BLOOM.threshold = L.night ? 0.97 : 0.92; }
   // Nachts in offenen Landschaften (Berge, Savanne): Umgebung deutlich dunkler, Hintergrund nur als Silhouette
-  if (NIGHT && ['monte', 'kenya', 'greece'].includes(STG && STG.theme)) { const th = STG.theme, f = th === 'monte' ? 0.32 : th === 'kenya' ? 2.2 : 0.63; sun.intensity *= f; hemi.intensity *= th === 'kenya' ? 1.9 : f + 0.03; FOGC.multiplyScalar(th === 'monte' ? 0.3 : th === 'kenya' ? 0.8 : 0.5); scene.fog.color.copy(FOGC); scene.fog.density *= th === 'monte' ? 1.45 : 1.1; for (const ns of [nightSky, nightSky2]) ns.material.uniforms.uDark.value = 0.55; }
+  hemi.intensity *= TH.amb || 1;   // Wald: mehr Streulicht, sonst laufen Boden und Straße unter den Kronen zu
+  if (NIGHT && ['monte', 'kenya', 'greece'].includes(STG && STG.theme)) { const th = STG.theme, f = th === 'monte' ? 0.5 : th === 'kenya' ? 1.7 : 0.8; sun.intensity *= f; hemi.intensity *= th === 'kenya' ? 1.4 : f + 0.05; FOGC.multiplyScalar(th === 'monte' ? 0.5 : th === 'kenya' ? 0.9 : 0.7); scene.fog.color.copy(FOGC); scene.fog.density *= th === 'monte' ? 1.45 : 1.1; for (const ns of [nightSky, nightSky2]) ns.material.uniforms.uDark.value = 0.55; }
   else for (const ns of [nightSky, nightSky2]) ns.material.uniforms.uDark.value = 1;
   envGround.material.color.setHex(ENV_GROUND[TH.ground] || 0x2c3524); if (NIGHT) envGround.material.color.multiplyScalar(0.1);
-  skyTintMat.uniforms.uSun.value.copy(sunDir); skyTintMat.uniforms.uTint.value.setRGB(1, 1, 1).lerp(_skyBlue, NIGHT ? 0 : SKY_BLUE[key] || 0);
   CTREE.value = { savanna: 0.35, dry: 0.5, alpine: 0.8 }[TH.ground] || 1;
   cubeCam.update(renderer, skyScene);
   const old = envMap; envMap = pmrem.fromScene(envScene, 0.02).texture; if (old) old.dispose();
@@ -2903,27 +2927,37 @@ float cH(vec3 p){ p = fract(p * 0.1031); p += dot(p, p.zyx + 31.32); return frac
 float cN(vec3 p){ vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); i += 200.0;
   return mix(mix(mix(cH(i), cH(i + vec3(1,0,0)), f.x), mix(cH(i + vec3(0,1,0)), cH(i + vec3(1,1,0)), f.x), f.y),
              mix(mix(cH(i + vec3(0,0,1)), cH(i + vec3(1,0,1)), f.x), mix(cH(i + vec3(0,1,1)), cH(i + vec3(1,1,1)), f.x), f.y), f.z); }
+const mat3 cR = mat3(0.0, 0.8, 0.6, -0.8, 0.36, -0.48, -0.6, -0.48, 0.64);
+float cF(vec3 p){ float a = cN(p) * 0.5; p = cR * p * 2.03; a += cN(p) * 0.27; p = cR * p * 2.01;   // je Oktave gedreht: keine viereckigen Flecken
+  #ifdef CAR_HQ
+  a += cN(p) * 0.14; p = cR * p * 2.02; a += cN(p) * 0.09; return a; }
+  #else
+  return a + cN(p) * 0.23; }
+  #endif
+float cS(vec3 p, float am){   // runde Spritzer: je Zelle ein Tropfen mit eigener Größe, Rand auf Bildpunktbreite geglättet, in der Ferne nur noch ihr Mittelwert
+  float w = length(fwidth(p)) * 0.7; vec3 c = floor(p); vec3 h = vec3(cH(c + 211.0), cH(c + 227.0), cH(c + 241.0));
+  float d = length(p - c - 0.32 - 0.36 * h), rr = 0.10 + 0.20 * h.x * h.y; return step(1.0 - am, cH(c + 263.0)) * (1.0 - smoothstep(rr - w, rr + w + 0.03, d)) * (1.0 - smoothstep(0.25, 0.7, w)); }
 `;
 // Karosserie: unten, hinter den Rädern und am Heck am dreckigsten, oben nur ein Staubfilm. cArch = Radhaus (immer matt)
 const BODY_DIRT = `
-{ float y = vCP.y, n = cN(vCP * 5.0) * 0.6 + cN(vCP * 17.0) * 0.4;
+{ float y = vCP.y, n = clamp((cF(vCP * vec3(6.0, 4.0, 6.0) + 3.0) - 0.5) * 1.5 + 0.5, 0.0, 1.0);
   float low = 1.0 - smoothstep(0.12, 0.85, y);
   vec2 dz = uHubZ - vCP.z; vec2 sp2 = smoothstep(vec2(0.1), vec2(0.35), dz) * (1.0 - smoothstep(vec2(0.45), vec2(1.25), dz));
   float spray = max(sp2.x, sp2.y) * (1.0 - smoothstep(0.35, 1.0, y)) * smoothstep(0.35, 0.8, abs(vCN.x));
   float rear = smoothstep(0.35, 0.85, -vCN.z) * step(vCP.z, -1.0) * (1.0 - smoothstep(0.55, 1.35, y));
   float m = low * 0.75 + spray * 0.55 + rear * 0.5 + 0.16 + 0.1 * max(vCN.y, 0.0);
-  cDirt = smoothstep(0.18, 0.95, m * uCarD * 1.25 + (n - 0.5) * 0.85 * min(1.0, uCarD * 3.0) * clamp(m * 1.7 - 0.15, 0.0, 1.0)) * 0.9;
+  cDirt = smoothstep(0.18, 0.95, m * uCarD * 1.25 + (n - 0.5) * 0.55 * min(1.0, uCarD * 3.0) * clamp(m * 1.7 - 0.15, 0.0, 1.0)) * 0.9;
   #ifdef CAR_HQ
-  float sk = cN(vCP * 85.0); cDirt = max(cDirt, smoothstep(0.80, 0.88, sk + m * uCarD * 0.2 - 0.07) * min(1.0, m * uCarD * 1.6) * 0.8);   // einzelne Spritzer
+  vec3 sq = cR * vCP; float sa = min(0.75, m * uCarD * 1.1); cDirt = max(cDirt, max(cS(sq * 26.0, sa * 0.6), cS(sq.yzx * 58.0, sa)) * 0.75 * min(1.0, m * uCarD * 2.0));   // Spritzer in zwei Größen
   #endif
   vec2 hd = vec2(length(vec2(y - uHubY, vCP.z - uHubZ.x)), length(vec2(y - uHubY, vCP.z - uHubZ.y)));
   cArch = (1.0 - smoothstep(1.16, 1.24, min(hd.x, hd.y) / uWR)) * (1.0 - smoothstep(0.02, 0.10, dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11))));
   cDirt = max(max(cDirt, cArch * uCarD * (0.45 + 0.5 * n)), low * low * (0.1 + 0.28 * n));   // unten sitzt immer etwas Straßenstaub
-  diffuseColor.rgb = mix(diffuseColor.rgb, uCarDC * (0.55 + 0.6 * n), cDirt); }
+  diffuseColor.rgb = mix(diffuseColor.rgb, uCarDC * (0.72 + 0.4 * n), cDirt); }
 `;
 // Rad: Stollenprofil auf der Lauffläche, Dreck sitzt vor allem in den Rillen und zieht sich über die Schulter auf die Flanke
 const WHEEL_DIRT = `
-{ float r = length(vCP.yz) / uWR, n = cN(vCP * 14.0) * 0.6 + cN(vCP * 41.0) * 0.4;
+{ float r = length(vCP.yz) / uWR, n = clamp((cF(vCP * 13.0) - 0.5) * 1.4 + 0.5, 0.0, 1.0);
   float tr = smoothstep(0.915, 0.945, r), lum = dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11)), rub = max(tr, (1.0 - smoothstep(0.03, 0.09, lum)) * smoothstep(0.6, 0.7, r));
   float u = atan(vCP.y, vCP.z) * 4.774648, col = vCP.x / uWW * 2.0 + 2.0;      // 30 Stollen am Umfang, 4 Reihen
   u += 0.5 * mod(floor(col), 2.0) + 0.35 * abs(col - 2.0);
@@ -3126,8 +3160,8 @@ async function loadCar(def, own) {
     sd.data[(j * cw + i) * 4 + 3] = 255 * (1 - o);
   }
   sx.putImageData(sd, 0, 0);
-  const blob = new THREE.Mesh(new THREE.PlaneGeometry(CW, CL).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(sc), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -4 }));
-  blob.position.y = 0.03; root.add(blob);
+  const blob = new THREE.Mesh(new THREE.PlaneGeometry(CW, CL, 4, 6).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(sc), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -4 }));
+  blob.position.y = 0.012; blob.frustumCulled = false; root.add(blob);
   scene.add(root);
   return { root, pivot, bodyG, body, wheels, blob, glows, info: A, def };
 }
@@ -3333,7 +3367,7 @@ const SKID = (() => {
     const L = last[w];
     if (L.on) {
       const dx = x - L.x, dz = z - L.z, d2 = dx * dx + dz * dz;
-      if (d2 < 1e-3) return; const live = d2 < 0.36;
+      if (d2 < 1e-5) return; const live = d2 < 0.36;
       const d = Math.sqrt(d2); let qx = dz / d, qz = -dx / d; if (qx * nx + qz * nz < 0) { qx = -qx; qz = -qz; } nx = qx; nz = qz;   // Querrichtung zum tatsächlichen Weg, auch im Drift
       const yl = gy(x + nx * HW, z + nz * HW), yr = gy(x - nx * HW, z - nz * HW), D = L.d + d;
       if (d2 < 9 && a > 0.02) {
@@ -4027,6 +4061,7 @@ function updHeadlights() {
   if (HL.fill) { HL.fill.position.copy(_hv.set(0, 2.4, -2.2).applyMatrix4(M)); }
   HLU.value = state === 'carsel' ? 0 : 1;
 }
+const _bv = new THREE.Vector3();
 function updCarVisual(dt) {
   const o = carObj, r = o.root;
   // Straßenwölbung: die Räder stehen seitlich tiefer als die Fahrbahnmitte, sonst schwebt das Auto leicht
@@ -4057,7 +4092,12 @@ function updCarVisual(dt) {
     CARSUN.value = sunV; }
   // Im Sprung bleibt der Schatten am Boden und verblasst mit der Höhe
   let hgt = 0; if (car.air && T) { _wq.i = car.q.i; Track.project(T, car.x, car.z, car.q.i, _wq); hgt = Math.max(0, vy - Track.groundAt(T, car.x, car.z, _wq)); }
-  o.blob.position.y = 0.03 - hgt; o.blob.material.opacity = clamp(1 - hgt / 1.1, 0, 1); o.blob.visible = hgt < 1.1 && !(S.cam === 2 && state !== 'menu');
+  if (T && W) {   // Schattenfläche folgt der Fahrbahnwölbung, sonst taucht sie in der Mitte unter die Straße (heller Keil unter dem Heck)
+    const P = o.blob.geometry.attributes.position; r.updateMatrixWorld(true);
+    for (let k = 0; k < P.count; k++) { _bv.set(P.getX(k), 0, P.getZ(k)).applyMatrix4(r.matrixWorld); _wq.i = car.q.i; Track.project(T, _bv.x, _bv.z, car.q.i, _wq); const my = W.meshY ? W.meshY(_wq.s, _wq.lat) : null; P.setY(k, (my ?? Track.groundAt(T, _bv.x, _bv.z, _wq)) - _bv.y); }
+    P.needsUpdate = true;
+  }
+  o.blob.position.y = 0.012; o.blob.material.opacity = clamp(1 - hgt / 1.1, 0, 1); o.blob.visible = hgt < 1.1 && !(S.cam === 2 && state !== 'menu');
   updHeadlights();
 }
 function wheelWorld(k, out) {
@@ -4129,10 +4169,10 @@ function collide(dt) {
 // ---------- Effekte pro Bild (je Land) ----------
 const _v = new THREE.Vector3();
 let leafT = 0;
-const PCOL = { dust: [0.56, 0.5, 0.4], redDust: [0.72, 0.42, 0.26], paleDust: [0.82, 0.77, 0.66], snow: [0.95, 0.97, 1.0], smoke: [0.82, 0.82, 0.84] };
+const PCOL = { dust: [0.56, 0.5, 0.4], redDust: [0.74, 0.50, 0.36], paleDust: [0.82, 0.77, 0.66], snow: [0.95, 0.97, 1.0], smoke: [0.82, 0.82, 0.84] };
 const DIRT = { v: 0 };
-const DIRTC = { dust: [0.34, 0.25, 0.16], redDust: [0.5, 0.24, 0.12], paleDust: [0.62, 0.56, 0.45], snow: [0.85, 0.88, 0.92], smoke: [0.3, 0.27, 0.22] };
-const CARDIRTC = { dust: [0.2, 0.145, 0.085], redDust: [0.36, 0.125, 0.045], paleDust: [0.46, 0.39, 0.28], snow: [0.72, 0.75, 0.79], smoke: [0.13, 0.115, 0.095] };   // Dreck am Auto: dunkler und satter als auf der Linse, passend zum Boden
+const DIRTC = { dust: [0.34, 0.25, 0.16], redDust: [0.5, 0.29, 0.18], paleDust: [0.62, 0.56, 0.45], snow: [0.85, 0.88, 0.92], smoke: [0.3, 0.27, 0.22] };
+const CARDIRTC = { dust: [0.2, 0.145, 0.085], redDust: [0.38, 0.17, 0.085], paleDust: [0.46, 0.39, 0.28], snow: [0.72, 0.75, 0.79], smoke: [0.13, 0.115, 0.095] };   // Dreck am Auto: dunkler und satter als auf der Linse, passend zum Boden
 function updDirt(dt, slide, sp) {
   // Dreck sammelt sich bei Tempo und Driften auf losem Untergrund, dann läuft er langsam wieder ab
   const loose = TH.surf !== 'asphalt' || car.surf > 0;
@@ -4470,8 +4510,9 @@ function loop(now) {
     if (stuckT > 9) { resetCar(true); stuckT = 0; }
   }
   if (state === 'race' || state === 'count') cpUpdate();
+  updCarVisual(dt); carObj.root.updateMatrixWorld(true);   // erst das Auto stellen, sonst hängen Spuren und Staub ein Bild hinter den Rädern (bei 100 km/h fast 50 cm)
   updCrowd(dt); updWreck(dt); effects(dt); updParticles(DUST, dt); updParticles(MUD, dt); updParticles(FIRE, dt); SKID.update(); animWater(dt);
-  updCarVisual(dt); updCamera(dt); updAudio(dt); updHUD(dt);
+  updCamera(dt); updAudio(dt); updHUD(dt);
   if (msgT > 0) { msgT -= dt; if (msgT <= 0) $('#msg').classList.remove('on'); }
   if (hintT > 0) { hintT -= dt; if (hintT <= 0) $('#hint').classList.remove('on'); }
   if (splitPopT > 0) { splitPopT -= dt; if (splitPopT <= 0) $('#splitPop').classList.remove('on'); }
@@ -4589,7 +4630,7 @@ function buildShowroom() {
 function enterShow() {
   if (!SHOW) SHOW = buildShowroom();
   SHOW.sc.add(carObj.root); carObj.root.position.set(0, 0.12, 0); carObj.root.rotation.set(0, 0, 0);
-  carObj.pivot.position.y = 0.5; carObj.pivot.rotation.set(0, 0, 0); carObj.blob.visible = true; carObj.blob.position.y = 0.012; carObj.blob.material.opacity = 1;
+  carObj.pivot.position.y = 0.5; carObj.pivot.rotation.set(0, 0, 0); carObj.blob.visible = true; { const P = carObj.blob.geometry.attributes.position; for (let k = 0; k < P.count; k++) P.setY(k, 0); P.needsUpdate = true; } carObj.blob.position.y = 0.012; carObj.blob.material.opacity = 1;
   for (const w of carObj.wheels) { w.piv.position.y = w.base.y; w.piv.rotation.y = 0; w.piv.visible = true; }
   carObj.body.visible = true; carObj.cock.g.visible = false; CARSUN.value = 1; BRAKE.value = 0; HLU.value = 0; CARD.value = 0; TYRED.value = 0; TSPIN.value = 0; for (const g of carObj.glows) g.material.opacity = 0;
 }
@@ -4622,7 +4663,7 @@ async function loadStage(st, prog = () => { }) {
   WG = new THREE.Group(); scene.add(WG);
   applyLight(STG.light);
   const tb0 = performance.now();
-  W = World.build(T, NOTES, WG, { night: NIGHT, gfx: S.gfx, theme: TH, themeKey: STG.theme, seed: STG.seed, damp: STG.light === 'fog' || STG.light === 'overcast', sun: sunDir.clone(), fog: FOGC.getHex(), label: STG.label, banner: STG.rally.name.toUpperCase() + '  ·  ' + STG.label + '  ' + STG.name.toUpperCase() + '  ·' }, prog);
+  W = World.build(T, NOTES, WG, { night: NIGHT, gfx: S.gfx, theme: TH, themeKey: STG.theme, seed: STG.seed, damp: STG.light === 'fog' || STG.light === 'overcast', sun: sunDir.clone(), fog: FOGC.getHex(), skyMid: skyB.material.uniforms.uM.value.getHex(), label: STG.label, banner: STG.rally.name.toUpperCase() + '  ·  ' + STG.label + '  ' + STG.name.toUpperCase() + '  ·' }, prog);
   window.__bt = performance.now() - tb0;
   PROF = Phys.speedProfile(T, Math.min(0.95, T.mu[0] * 0.8));
   WG.traverse(o => { if (o.material && (o.material.envMapIntensity > 0.5 && (o.material.transparent || o.material.normalMap === W.waterN))) o.material.envMap = envMap; });
@@ -4634,7 +4675,7 @@ async function loadStage(st, prog = () => { }) {
   CARDC.value.setRGB(...(CARDIRTC[TH.particles] || CARDIRTC.dust));
   if (gradePass) { const dc = DIRTC[TH.particles] || DIRTC.dust; gradePass.uniforms.uDirtCol.value.setRGB(dc[0], dc[1], dc[2]); }
   for (const Z of W.crowd) for (const im of Z.ims) { im.computeBoundingSphere(); im.boundingSphere.radius += 12; }
-  if (gradePass) { const G = NIGHT ? { warm: [0.93, 0.98, 1.08], sat: 0.88, con: 1.08, lift: [0.0, 0.004, 0.016] } : GRADES[STG.theme] || GRADES.ce, u = gradePass.uniforms; u.uWarm.value.set(...G.warm); u.uSat.value = G.sat; u.uCon.value = G.con; u.uLift.value.set(...G.lift); }
+  if (gradePass) { const G = NIGHT ? { warm: [0.93, 0.98, 1.08], sat: 0.95, con: 1.02, lift: [0.004, 0.012, 0.034] } : GRADES[STG.theme] || GRADES.ce, u = gradePass.uniforms; u.uWarm.value.set(...G.warm); u.uSat.value = G.sat; u.uCon.value = G.con; u.uLift.value.set(...G.lift); }
   setupHeadlights();
   prewarm();
 }

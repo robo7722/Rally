@@ -1,12 +1,12 @@
 ---
 tags: [rally, grafik, shader, threejs]
 erstellt: 2026-12-11
-version: v14.29
+version: v14.30
 ---
 # Grafik (Shader und Bildnachbearbeitung)
 
-Was das Spiel an Grafik-Effekten hat, was mit v14.23 bis v14.29 dazugekommen ist, wo man es einstellt und was es kostet.
-Stand: bis v14.27 seit dem 24.12.2026 auf `main`, v14.28 und v14.29 seit dem 25.12.2026.
+Was das Spiel an Grafik-Effekten hat, was mit v14.23 bis v14.30 dazugekommen ist, wo man es einstellt und was es kostet.
+Stand: bis v14.27 seit dem 24.12.2026 auf `main`, v14.28 und v14.29 seit dem 25.12.2026. v14.30 liegt auf dem Entwicklungszweig.
 
 ## Ausgangslage (bis v14.22)
 Das Spiel hatte schon viel: three.js 0.160, HDR-Bild mit ACES-Tonemapping, Himmel aus dem three.js-Himmelsmodell (einmal pro Etappe in eine Würfeltextur gebacken),
@@ -23,7 +23,7 @@ Was in den Bildern trotzdem störte:
 ## Neu in v14.23
 | Was | Wie | Kosten im Rennen |
 |---|---|---|
-| **Himmelsblau** | der Himmel wird nach oben hin mit einem Blauton multipliziert, der Horizont bleibt unverändert (passt weiter zum Nebel); wird einmal pro Etappe mit dem Himmel gebacken, auch ins Spiegelbild für Lack und Wasser | keine |
+| **Himmelsblau** (bis v14.29, siehe „Neu in v14.30“) | der Himmel wird nach oben hin mit einem Blauton multipliziert, der Horizont bleibt unverändert (passt weiter zum Nebel); wird einmal pro Etappe mit dem Himmel gebacken, auch ins Spiegelbild für Lack und Wasser | keine |
 | **Kantenglättung (FXAA)** | im letzten Bilddurchgang, teilt sich vier Abtastungen mit dem Nachschärfen | nur an Kanten vier Abtastungen mehr |
 | **Farbsäume weg** | der Linsen-Farbsaum wird in der Tempo-Unschärfe ausgeblendet | spart dort zwei Abtastungen |
 | **Laub und Gras im Gegenlicht** | Blick gegen die Sonne lässt Blätter durchleuchten, Baumkronen bekommen einen hellen Rand | ein paar Rechenschritte je Bildpunkt, keine Textur |
@@ -119,8 +119,10 @@ A · Kenia im Abendlicht, B · das gelbe Kurvenschild aus dem Spiel, C · Quattr
 ## Stellschrauben (alle in `index.html`)
 | Wert | Wo | Wirkung |
 |---|---|---|
-| `SKY_BLUE` | Abschnitt „Himmel“ | Himmelsblau je Lichtstimmung, 0 = aus (Nebel, Schneefall, bewölkt und Nacht haben keins) |
-| `_skyBlue` | vor `applyLight` | Blauton des Himmels |
+| `LIGHTS` → `sky` | Abschnitt „Himmel“ | Himmelsverlauf je Lichtstimmung: Zenit, Mitte, Horizont (zugleich Nebelfarbe), Schein um die Sonne |
+| `DUSK_SNOW` | nach `LIGHTS` | derselbe Verlauf für den Sonnenuntergang im Schnee |
+| `amb` | `THEMES` | mehr Streulicht im Wald (Mitteleuropa 1,45, Finnland 1,25) |
+| `top`, `rug`, `wl` | Abschnitt „Berge am Horizont“ | Gipfelhöhe, Schroffheit und Breite der Berge je Land |
 | `patchLeaf(sh, trans, rim)` | `World` | Stärke von Durchleuchten (`trans`) und Kronenrand (`rim`); Bäume 1,6 / 0,7, Gras 1,2 / 0 |
 | `clearcoat`, `clearcoatRoughness` | `loadCar` → `mk` | Glanz des Lacks (0,1; größer = weichere, mattere Spiegelung). Die Glanzlichter sind im Shader auf 1,2 (Sonne) und 1,5 (Spiegelbild) begrenzt, sonst überstrahlt die Haube |
 | `uAA` | `GradeShader` | Kantenglättung 0 = aus, 1 = an |
@@ -180,6 +182,30 @@ Das Auto schien zu schweben: Der alte Schatten war ein blasses Oval, ausgerechne
 
 **Tempo:** gegen v14.28 kein klarer Unterschied. „Schön“ lag im ersten Durchgang 5 bis 14 % langsamer, im zweiten zwischen 22 % schneller und 4 % langsamer; die Messung streut also zu stark für eine genaue Zahl. „Schnell“ (ein Durchgang): −3 bis +8 %.
 
+## Neu in v14.30: eine Farbwelt, neuer Himmel, neue Berge
+Linie: warmes Licht, kühle farbige Schatten, gedeckte Töne, keine Etappe nur in einer Farbe.
+
+**Himmel und Licht**
+- Der Himmel ist jetzt ein Farbverlauf je Lichtstimmung (`SkyMat`) statt des three.js-Himmelsmodells. Der Nebel nimmt immer die Horizontfarbe, dadurch gibt es keine Kante zwischen Landschaft und Himmel.
+- Alle 13 Lichtstimmungen neu abgestimmt, Nächte dunkelblau statt schwarz.
+- Farblook je Rallye mit weicherem Kontrast und getönten Schatten.
+
+**Farben:** Kenias Straße nicht mehr blutrot, Asphalt und Waldboden in Mitteleuropa heller, Tannen heller, Laub und Farn in Finnland ohne Neongrün, Jacken der Zuschauer gedeckt.
+- Bild: `grafik-v14.30/Farben-Licht-Himmel-vorher-nachher.jpg`
+
+**Berge:** echtes Höhenrelief mit Graten, Tälern und Vorbergen statt einer gezackten Kammlinie. Alpen schroff mit Fels und Schnee (Schneegrenze je Bildpunkt), Griechenland mittelhoch und ohne Schnee, Kenia flach und rund.
+- Bild: `grafik-v14.30/Berge.jpg`
+
+**Reifenspuren direkt am Rad:** Spuren und Staub wurden gesetzt, bevor das Auto auf seine neue Stelle rückte, sie hingen also ein Bild zurück. Reihenfolge in `loop` getauscht.
+- Gemessen (Finnland SS2): 18 cm bei 8 m/s und 47 cm bei 28 m/s → 7 cm bei beiden Tempi, auch in Schweden SS1.
+
+**Dreck am Auto:** runde Spritzer mit geglättetem Rand in zwei Größen und ein feinerer Film statt grober Kästchen (`cS`, `cF`).
+- Bild: `grafik-v14.30/Dreck-am-Heck-vorher-nachher.jpg`
+
+**Kontaktschatten:** folgt der Wölbung der Straße. Vorher tauchte er in der Mitte unter die Fahrbahn, das gab einen hellen Keil unter dem Heck.
+
+**Tempo** gegen v14.29 (Software-Grafik, „Schön“, je ein Lauf, beide gleichzeitig): Finnland 852 → 771 ms, Schweden 734 → 739 ms, Monte-Carlo 672 → 711 ms. Kein klarer Unterschied.
+
 ## Leistung
 Gemessen im Browser mit Software-Grafik (ohne Grafikchip, 1280×720, Stufe „Schön“), jeweils dieselbe Stelle, Mittel aus zwei Läufen.
 Die absoluten Zeiten sind dort riesig und sagen nichts über ein Handy; brauchbar ist nur der Vergleich alt gegen neu.
@@ -210,6 +236,7 @@ Die absoluten Zeiten sind dort riesig und sagen nichts über ein Handy; brauchba
 - Geprüft: im Browser (Chromium mit Software-Grafik) alle drei Grafikstufen, Menü, Showroom, Cockpit, Nacht und Etappen aus allen sechs Rallyes, ohne Shader- oder Skriptfehler. Vorher-Nachher-Bilder verglichen.
 - v14.27: alle drei Stufen mit je acht Szenen ohne Fehler, PS1 auf „Schön“ und im Handyformat auf „Schnell“, PS2 im Handyformat, Umschalten in den Einstellungen samt Neuladen.
 - v14.29: alle drei Stufen mit je acht Szenen, dazu Look-Wechsel mitten im Rennen (Aus → PS1 → PS2 → PS1 → Aus) auf allen Stufen und im Handyformat auf „Schön“, ohne Fehler.
+- v14.30: alle 30 Etappen auf „Schön“ einzeln angesehen, alle drei Stufen mit je acht Szenen, Look-Wechsel im Rennen am PC- und Handyformat, ohne Fehler.
 - **Nicht geprüft: echtes Handy.** Bildrate und Aussehen auf dem Gerät muss Robert selbst ansehen.
 
 ## Ideen / offen
