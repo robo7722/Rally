@@ -6,7 +6,7 @@ version: v14.30
 # Grafik (Shader und Bildnachbearbeitung)
 
 Was das Spiel an Grafik-Effekten hat, was mit v14.23 bis v14.30 dazugekommen ist, wo man es einstellt und was es kostet.
-Stand: bis v14.27 seit dem 24.12.2026 auf `main`, v14.28 und v14.29 seit dem 25.12.2026. v14.30 liegt auf dem Entwicklungszweig.
+Stand: bis v14.27 seit dem 24.12.2026 auf `main`, v14.28 und v14.29 seit dem 25.12.2026. v14.30 ebenfalls seit dem 25.12.2026.
 
 ## Ausgangslage (bis v14.22)
 Das Spiel hatte schon viel: three.js 0.160, HDR-Bild mit ACES-Tonemapping, Himmel aus dem three.js-Himmelsmodell (einmal pro Etappe in eine Würfeltextur gebacken),
