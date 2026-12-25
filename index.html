@@ -686,7 +686,7 @@ body.pad #touch{display:none!important}
 
 <div id="loading"><div class="logo"><span class="a" style="font-size:60px">RALLY</span><span class="b" style="font-size:36px">RACING</span></div><div id="loadBar"><i></i></div><div id="loadTxt">Lade …</div></div>
 <div id="rotate"><div style="font-size:60px">⟳</div>Bitte das Handy quer halten</div>
-<div class="ver" id="ver">Rally Racing v14.32</div>
+<div class="ver" id="ver">Rally Racing v14.33</div>
 
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
 <script type="module">
@@ -2416,7 +2416,7 @@ const $ = s => document.querySelector(s);
 const $$ = s => document.querySelectorAll(s);
 const clamp = (x, a, b) => x < a ? a : x > b ? b : x;
 const lerp = (a, b, t) => a + (b - a) * t;
-const VERSION = 'v14.32';
+const VERSION = 'v14.33';
 const isTouch = matchMedia('(pointer:coarse)').matches || 'ontouchstart' in window;
 if (isTouch) document.body.classList.add('istouch');
 
@@ -4211,7 +4211,7 @@ function flames(power = 1) {
     for (let k = 0; k < n; k++) {
       const sp = 3 + Math.random() * 5 * power, c = Math.random();
       emit(FIRE, _fx.x, _fx.y, _fx.z, car.vx - sh * sp + (Math.random() - 0.5) * 1.2, (Math.random() - 0.2) * 1.2, car.vz - ch * sp + (Math.random() - 0.5) * 1.2,
-        0.08 + Math.random() * 0.1 * power, 0.2 + Math.random() * 0.16 * power, -0.6, c < 0.25 ? 0.45 : 1.0, c < 0.25 ? 0.6 : 0.42 + Math.random() * 0.25, c < 0.25 ? 1.0 : 0.08, 0.95, 0, 4);
+        0.08 + Math.random() * 0.1 * power, 0.2 + Math.random() * 0.16 * power, -0.6, c < 0.25 ? 0.45 : 1.0, c < 0.25 ? 0.6 : 0.42 + Math.random() * 0.25, c < 0.25 ? 1.0 : 0.08, NIGHT ? 0.15 : 0.95, 0, 4);
     }
   }
 }
@@ -4266,7 +4266,7 @@ function collide(dt) {
 const _v = new THREE.Vector3();
 let leafT = 0;
 const PCOL = { dust: [0.56, 0.5, 0.4], redDust: [0.66, 0.38, 0.25], paleDust: [0.76, 0.69, 0.56], snow: [0.86, 0.94, 1.06], smoke: [0.82, 0.82, 0.84] };
-const NIGHT_DUST = new THREE.Color(0.36, 0.42, 0.62);   // „Schnell“ hat keine Farbkorrektur, dort wäre der Staub nachts sonst zu hell und zu warm
+const NIGHT_DUST = 0.72, _nd = new THREE.Color();   // nachts bekommen die Wolken dasselbe Mond- und Himmelslicht wie der Boden der Etappe; der Wert regelt die Helligkeit
 // Staubfahnen: n Menge, a Deckkraft, life Dauer, size/grow Größe, rise/grav steigt oder sinkt, drag bremst die Wolke ab, wide seitlich, stone Anteil Steine
 const PLUME = {
   dust: { n: 2.4, a: 0.3, life: 1.9, size: 0.5, grow: 1.5, rise: 0.9, grav: -0.05, drag: 2.2, wide: 0.9, stone: 0.5 },
@@ -4417,7 +4417,7 @@ function updCrowd(dt, force) {
       // Blitzlicht: Fotografen knipsen, wenn das Auto vorbeikommt
       if (shoot && close && car && FIRE && (state === 'race' || state === 'finish') && Math.random() < dt * 1.6) {
         _cP.set(0, 1.62, 0.32).applyMatrix4(_cM);
-        emit(FIRE, _cP.x, _cP.y, _cP.z, 0, 0, 0, 0.07, 0.55, NIGHT ? 3.2 : 2.5, 1, 1, 1, 1, 0, 0);
+        emit(FIRE, _cP.x, _cP.y, _cP.z, 0, 0, 0, 0.07, 0.55, 2.5, 1, 1, 1, NIGHT ? 0.6 : 1, 0, 0);
         // nachts blendet der Blitz: kurz heller Schleier über dem Bild, je näher und frontaler, desto stärker
         if (false) { const dx = _cP.x - camera.position.x, dz = _cP.z - camera.position.z, dd = Math.hypot(dx, dz), fw = camera.getWorldDirection(_cP).x * dx / dd + _cP.z * dz / dd;
           const gl = clamp(1 - dd / 70, 0, 1) * clamp(fw, 0, 1); if (gl > 0) gradePass.uniforms.uFlash.value = Math.max(gradePass.uniforms.uFlash.value, gl * 0.26); }
@@ -4671,7 +4671,7 @@ function render(dt) {
   for (const Z of W.crowd) { const vis = !car || Math.abs((Z.a + Z.b) / 2 - car.q.s) < 450; for (const im of Z.ims) im.visible = vis;
     // Arme sind nur bei Zuschauern nahe am Auto ausgeklappt, die Fotoapparate ab ~200 m kleiner als ein Bildpunkt
     if (vis && car) { const s0 = car.q.s; Z.ims[3].visible = Z.b > s0 - 100 && Z.a < s0 + 140; Z.ims[4].visible = Z.b > s0 - 220 && Z.a < s0 + 220; } }
-  const lightC = DUST.m.uniforms.uLight.value; lightC.setRGB(0.95, 0.9, 0.82).multiplyScalar((0.7 + 0.3 * sunV) * (NIGHT ? 0.42 : 1)); if (NIGHT && S.gfx === 'low') lightC.multiply(NIGHT_DUST); MUD.m.uniforms.uLight.value.copy(lightC); DUST.m.uniforms.uSunI.value = MUD.m.uniforms.uSunI.value = NIGHT ? 0.35 : 0.25 + 0.75 * sunV;
+  const lightC = DUST.m.uniforms.uLight.value; if (NIGHT) lightC.copy(sun.color).multiplyScalar(sun.intensity * sunV * 0.5).add(_nd.copy(hemi.color).lerp(hemi.groundColor, 0.35).multiplyScalar(hemi.intensity)).multiplyScalar(NIGHT_DUST); else lightC.setRGB(0.95, 0.9, 0.82).multiplyScalar(0.7 + 0.3 * sunV); MUD.m.uniforms.uLight.value.copy(lightC); DUST.m.uniforms.uSunI.value = MUD.m.uniforms.uSunI.value = NIGHT ? 0.35 : 0.25 + 0.75 * sunV;
   renderer.info.autoReset = false; renderer.info.reset();
   if (composer) {
     const gu = gradePass.uniforms; gu.uTime.value = (gu.uTime.value + dt) % 100;
@@ -5437,7 +5437,7 @@ window.__vox = t => voxKeys(t); window.__voxBuf = () => VOX.buf; window.__gfx = 
 window.__post = () => composer ? { rays: RAYS.enabled, uRays: gradePass.uniforms.uRays.value, sunOn: gradePass.uniforms.uSunOn.value, sharp: gradePass.uniforms.uSharp.value, res: resScale } : null;
 window.__tris = () => { const out = {}; const add = (k, n) => out[k] = (out[k] || 0) + n; scene.traverseVisible(o => { if (!o.isMesh) return; const g = o.geometry, n = (g.index ? g.index.count : g.attributes.position.count) / 3 * (o.isInstancedMesh ? o.count : 1); const k = o.isInstancedMesh ? (W.bins.some(b => b.userData.hi.includes(o)) ? 'treeHi' : W.bins.some(b => b.userData.lo.includes(o)) ? 'treeLo' : W.bins.some(b => b.userData.und.includes(o)) ? 'und' : W.crowd.some(z => z.ims.includes(o)) ? 'crowd' : 'inst') : W.terr.includes(o) ? 'terr' : (W.road || []).includes(o) ? 'road' : 'other'; add(k, Math.round(n)); }); return out; };
 window.__orthoOn = () => { window.__ortho = new THREE.OrthographicCamera(-1.3, 1.3, 1.3625, -0.1, 0.1, 20); };
-window.__fl = p => flames(p);
+window.__fl = p => flames(p); window.__dustL = () => [...DUST.m.uniforms.uLight.value.toArray(), sun.intensity, hemi.intensity].map(v => +v.toFixed(3));
 window.__tpSlope = sg => { let bi = T.START + 300, bv = 0; for (let i = T.START + 200; i < T.FINISH - 200; i++) { const d = (T.y[i + 10] - T.y[i - 10]) * sg; if (d > bv && Math.abs(T.k[i]) < 0.004) { bv = d; bi = i; } } window.__tp(bi - 8); car.u = 18; };
 window.__trophy = (p = 1) => showTrophy(p, RALLIES[0], CATS[3]);
 window.__cam = c => { S.cam = c; camInit = false; };

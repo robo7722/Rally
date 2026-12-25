@@ -1,12 +1,12 @@
 ---
 tags: [rally, grafik, shader, threejs]
 erstellt: 2026-12-11
-version: v14.32
+version: v14.33
 ---
 # Grafik (Shader und Bildnachbearbeitung)
 
-Was das Spiel an Grafik-Effekten hat, was mit v14.23 bis v14.32 dazugekommen ist, wo man es einstellt und was es kostet.
-Stand: bis v14.27 seit dem 24.12.2026 auf `main`, v14.28 und v14.29 seit dem 25.12.2026. v14.30 und v14.31 ebenfalls seit dem 25.12.2026. v14.32 liegt auf dem Arbeitszweig.
+Was das Spiel an Grafik-Effekten hat, was mit v14.23 bis v14.33 dazugekommen ist, wo man es einstellt und was es kostet.
+Stand: bis v14.27 seit dem 24.12.2026 auf `main`, v14.28 und v14.29 seit dem 25.12.2026. v14.30 bis v14.32 ebenfalls seit dem 25.12.2026. v14.33 liegt auf dem Arbeitszweig.
 
 ## Ausgangslage (bis v14.22)
 Das Spiel hatte schon viel: three.js 0.160, HDR-Bild mit ACES-Tonemapping, Himmel aus dem three.js-Himmelsmodell (einmal pro Etappe in eine Würfeltextur gebacken),
@@ -120,7 +120,7 @@ A · Kenia im Abendlicht, B · das gelbe Kurvenschild aus dem Spiel, C · Quattr
 | Wert | Wo | Wirkung |
 |---|---|---|
 | `PLUME`, `PCOL` | vor `effects` | Menge, Deckkraft und Größe der Wolken je Untergrund, dazu ihre Farbe |
-| `NIGHT_DUST` | vor `PLUME` | Helligkeit und Farbe des Staubs nachts auf „Schnell“ |
+| `NIGHT_DUST` | vor `PLUME` | Helligkeit von Staub, Schnee und Rauch bei Nacht (0,72), alle Grafikstufen |
 | `BODY_DIRT` | Autolack | Verlauf des Schmutzes; 1,15 m = wie weit er vom Heck nach vorn reicht |
 | `LIGHTS` → `sky` | Abschnitt „Himmel“ | Himmelsverlauf je Lichtstimmung: Zenit, Mitte, Horizont (zugleich Nebelfarbe), Schein um die Sonne |
 | `HAZE_GROUND` | vor `ENV_GROUND` | Farbe des fernen Landes je Boden |
@@ -186,6 +186,15 @@ Das Auto schien zu schweben: Der alte Schatten war ein blasses Oval, ausgerechne
 - Bleibt: Die vordere Dachkante mit dem Aufkleber flimmert in „Schnell“ und „Schön“ leicht, das ist Kantenflimmern und keine Spiegelung.
 
 **Tempo:** gegen v14.28 kein klarer Unterschied. „Schön“ lag im ersten Durchgang 5 bis 14 % langsamer, im zweiten zwischen 22 % schneller und 4 % langsamer; die Messung streut also zu stark für eine genaue Zahl. „Schnell“ (ein Durchgang): −3 bis +8 %.
+
+## Neu in v14.33: Staub und Auspufffeuer bei Nacht
+- **Staub, Schnee und Rauch** leuchteten nachts auf „Schön“ und „Ultra“ fast weiß, weil sie eine feste Helligkeit hatten. Jetzt bekommen sie das Mond- und Himmelslicht der Etappe (`sun`, `hemi`), also dieselbe Dunkelheit wie der Boden. Gilt für alle Grafikstufen.
+- **Auspufffeuer** war nachts ein weißer Ball, jetzt ein schwaches Glimmen. **Blitzlicht der Fotografen** ist nachts kleiner und schwächer.
+- Der Tag ist unverändert.
+
+Geprüft: alle 6 Nachtetappen, geradeaus und im Drift, auf „Schön“ und „Schnell“; „Ultra“ auf einer Nachtetappe; drei Tagetappen.
+
+![Links v14.32, rechts v14.33](grafik-v14.33/nacht-staub.jpg)
 
 ## Neu in v14.32: Schmutz am Heck, Staub und Schnee
 | Was | Ursache / vorher | Jetzt |
