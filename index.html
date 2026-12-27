@@ -4582,12 +4582,21 @@ function standings() { return Object.entries(CH.pts).map(([k, v]) => ({ ...v, me
 let last = performance.now(), acc = 0, fpsA = 60;
 const SUB = 1 / 120;
 let lastDraw = 0;
+// Gleichmäßiger Bildtakt (wie in Formula Racing): den echten Takt des Displays messen und nur ganze Bilder überspringen
+// (120 Hz -> jedes 2. = 60, 144 -> 72, 90 -> keins, sonst wären es nur 45)
+const PACE = { raw: 0, d: [], takt: 1000 / 60 };
+function paceSkip(now, cap) {
+  const d = now - PACE.raw; PACE.raw = now;
+  if (d > 2 && d < 100 && PACE.d.push(d) >= 60) { PACE.takt = PACE.d.sort((a, b) => a - b)[15]; PACE.d.length = 0; }   // unteres Viertel: einzelne Ausreißer und Zittern zählen nicht
+  if (!cap) return false;
+  const n = Math.max(1, Math.floor(1000 / PACE.takt / cap + 0.4));
+  return now - lastDraw < (n - 0.5) * PACE.takt;
+}
 function loop(now) {
   requestAnimationFrame(loop);
   // Bildrate: 60 (Standard), 30 oder unbegrenzt (0 = so schnell, wie das Display kann). Menüs immer nur 30: weniger Wärme und Akku
   const idle = state === 'menu' || state === 'brief' || state === 'result' || state === 'carsel';
-  const cap = idle ? 30 : S.fps, minDt = cap ? 1000 / cap - 2 : 0;
-  if (now - lastDraw < minDt) return;
+  if (paceSkip(now, idle ? 30 : S.fps)) return;
   lastDraw = now;
   let dt = Math.min(0.05, (now - last) / 1000); last = now; fpsA = lerp(fpsA, 1 / Math.max(1e-3, dt), 0.05);
   if (state === 'load') return;
