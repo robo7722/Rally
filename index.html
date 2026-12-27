@@ -686,7 +686,7 @@ body.pad #touch{display:none!important}
 
 <div id="loading"><div class="logo"><span class="a" style="font-size:60px">RALLY</span><span class="b" style="font-size:36px">RACING</span></div><div id="loadBar"><i></i></div><div id="loadTxt">Lade …</div></div>
 <div id="rotate"><div style="font-size:60px">⟳</div>Bitte das Handy quer halten</div>
-<div class="ver" id="ver">Rally Racing v14.33</div>
+<div class="ver" id="ver">Rally Racing v14.34</div>
 
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
 <script type="module">
@@ -2416,15 +2416,16 @@ const $ = s => document.querySelector(s);
 const $$ = s => document.querySelectorAll(s);
 const clamp = (x, a, b) => x < a ? a : x > b ? b : x;
 const lerp = (a, b, t) => a + (b - a) * t;
-const VERSION = 'v14.33';
+const VERSION = 'v14.34';
 const isTouch = matchMedia('(pointer:coarse)').matches || 'ontouchstart' in window;
 if (isTouch) document.body.classList.add('istouch');
 
 // ---------- Einstellungen ----------
-const DEF = { gfx: 'high', ctrl: 'touch', invert: false, horizon: true, sens: 1, aid: 0.35, abs: true, car: 'audi', stage: 'ce4', voice: true, volVoice: 1, volEngine: 0.8, volFx: 0.8, volMusic: 0.25, voiceG: 'w', fps: 0, crt: 0, tiltZero: 0, btn: {}, btnScale: 1, cam: 0, name: 'R. NEMEC' };
+const DEF = { gfx: 'high', ctrl: 'touch', invert: false, horizon: true, sens: 1, aid: 0.35, abs: true, car: 'audi', stage: 'ce4', voice: true, volVoice: 1, volEngine: 0.8, volFx: 0.8, volMusic: 0.25, voiceG: 'w', fps: 60, crt: 0, tiltZero: 0, btn: {}, btnScale: 1, cam: 0, name: 'R. NEMEC' };
 let S = { ...DEF }; try { Object.assign(S, JSON.parse(localStorage.getItem('rally.s') || '{}')); } catch (e) { }
 if (!S.v101) { S.v101 = 1; S.cam = 0; }   // einmalig: Verfolger-Kamera als Start
 if (!S.v10) { S.v10 = 1; S.fps = 0; S.tiltZero = 0; }
+if (!S.v34) { S.v34 = 1; S.fps = S.fps || 60; }   // einmalig: "Unbegrenzt" (bisher Standard) macht Handys heiß
 if (!S.v82) { S.v82 = 1; S.voiceG = 'w'; S.voiceName = ''; S.volVoice = 1; S.volMusic = 0.35; }
 if (!S.v142) { S.v142 = 1; S.voiceG = 'm'; }   // einmalig: aufgenommene Männerstimme als Standard
 if (!S.v143) { S.v143 = 1; S.volMusic = Math.min(S.volMusic, 0.25); S.volVoice = 1; }   // einmalig: Musik leiser, Beifahrer voll
@@ -4583,14 +4584,15 @@ const SUB = 1 / 120;
 let lastDraw = 0;
 function loop(now) {
   requestAnimationFrame(loop);
-  // Bildrate: unbegrenzt (Standard) oder auf 60/30 begrenzt (spart Akku)
-  const minDt = S.fps ? 1000 / S.fps - 2 : 0;   // 0 = unbegrenzt (so schnell, wie das Display kann)
+  // Bildrate: 60 (Standard), 30 oder unbegrenzt (0 = so schnell, wie das Display kann). Menüs immer nur 30: weniger Wärme und Akku
+  const idle = state === 'menu' || state === 'brief' || state === 'result' || state === 'carsel';
+  const cap = idle ? 30 : S.fps, minDt = cap ? 1000 / cap - 2 : 0;
   if (now - lastDraw < minDt) return;
   lastDraw = now;
   let dt = Math.min(0.05, (now - last) / 1000); last = now; fpsA = lerp(fpsA, 1 / Math.max(1e-3, dt), 0.05);
   if (state === 'load') return;
   padMenu(dt);
-  dynRes(dt);
+  if (!idle) dynRes(dt); else DYN.t = DYN.n = DYN.acc = DYN.low = 0;   // gedrosselte Menüs nicht als Ruckeln werten
   // Pause: das Bild steht still, also nur zwei Bilder zeichnen und dann die Grafikkarte schonen (Akku, Wärme)
   if (state === 'pause') { updMusic(dt); if (pauseDrawn < 2) { render(dt); pauseDrawn++; } return; }
   pauseDrawn = 0;
